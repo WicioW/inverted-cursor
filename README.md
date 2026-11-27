@@ -47,6 +47,10 @@ Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build i
    xattr -dr com.apple.quarantine /Applications/InvertedCursor.app
    ```
 
+The menu bar icon's menu has **Start at Login**, and remembers the mode you pick. Once a day the
+app asks GitHub whether a newer release exists and, if so, shows **Update Available** at the top of
+the menu; it opens the download page, nothing installs on its own.
+
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 
 ## Modes
@@ -102,7 +106,6 @@ back. Logging out and in also resets every cursor.
 ### Known limits
 - The inverted pointer trails the real position by up to one frame.
 - An app's own cursor picture (not one of the system's) can flash for a moment before it is hidden.
-- The chosen mode is not remembered between launches, and the app does not start at login yet.
 
 ## Build from source
 

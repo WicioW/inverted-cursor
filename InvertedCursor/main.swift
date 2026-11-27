@@ -6,6 +6,7 @@
 //      window server changes the cursor (technique: MacCursor / Cursorlight).
 // Everything here is private API. Build: tools/make-app.sh
 import AppKit
+import ServiceManagement
 
 // MARK: - Cursor silhouette
 
@@ -352,8 +353,12 @@ final class App: NSObject, NSApplicationDelegate {
     /// nil only when a run that crashed left the arrow transparent, until `hide()` recovers it.
     private var shape = Shape.of(.arrow)
     private let hider = Hider()
-    private var filterMode = ProcessInfo.processInfo.environment["IC_FILTER"]
+    /// IC_FILTER=<case name> wins over the mode saved from the menu.
+    private var filterMode = (ProcessInfo.processInfo.environment["IC_FILTER"] ?? UserDefaults.standard.string(forKey: "filter"))
         .flatMap { name in FilterMode.allCases.first { "\($0)" == name } } ?? .step
+    private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    private static let releases = "https://github.com/WicioW/inverted-cursor/releases/latest"
+    private var newVersion: String?   // set once GitHub has a release newer than this build
     /// IC_OFFSET=n draws the overlay n points right of the pointer (debug: compare with
     /// the real cursor when running with IC_NOHIDE=1).
     private let debugOffset = ProcessInfo.processInfo.environment["IC_OFFSET"].flatMap(Double.init) ?? 0
@@ -369,6 +374,22 @@ final class App: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["IC_NOHIDE"] == nil { setHidden(true) }
         if shape == nil, let s = hider?.arrow.flatMap(Shape.of) { shape = s; configureAll() }
         buildMenu()
+        checkForUpdate()
+        Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.checkForUpdate() }
+    }
+
+    /// Asks GitHub for the latest release and shows it in the menu when it is newer. It only
+    /// tells: installing is the user's download, as the first time.
+    private func checkForUpdate() {
+        guard let current = Self.version,
+              let url = URL(string: "https://api.github.com/repos/WicioW/inverted-cursor/releases/latest") else { return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = json["tag_name"] as? String else { return }
+            let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            guard latest.compare(current, options: .numeric) == .orderedDescending else { return }
+            DispatchQueue.main.async { self?.newVersion = latest; self?.buildMenu() }
+        }.resume()
     }
 
     func applicationWillTerminate(_ note: Notification) { hider?.show() }
@@ -468,13 +489,21 @@ final class App: NSObject, NSApplicationDelegate {
             i.target = self; i.state = on ? .on : .off; i.tag = tag
             menu.addItem(i)
         }
-        item("Hide System Cursor",#selector(toggleHide), on: hider?.isHidden ?? false)
+        if let newVersion {
+            item("Update Available: \(newVersion)…", #selector(openReleases), on: false)
+            menu.addItem(.separator())
+        }
+        item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false)
         menu.addItem(.separator())
         for (n, mode) in FilterMode.allCases.enumerated() {
             item(mode.rawValue, #selector(pickFilter), on: filterMode == mode, tag: n)
         }
         menu.addItem(.separator())
-        if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+        if Bundle.main.bundleIdentifier != nil {   // a login item needs the .app bundle
+            item("Start at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+            menu.addItem(.separator())
+        }
+        if let v = Self.version {
             menu.addItem(NSMenuItem(title: "InvertedCursor \(v)", action: nil, keyEquivalent: ""))  // no action: greyed out
         }
         item("Quit", #selector(quit), on: false)
@@ -484,7 +513,16 @@ final class App: NSObject, NSApplicationDelegate {
     @objc private func toggleHide() { setHidden(!(hider?.isHidden ?? false)); buildMenu() }
     @objc private func pickFilter(_ sender: NSMenuItem) {
         filterMode = FilterMode.allCases[sender.tag]; configureAll(); buildMenu()
+        UserDefaults.standard.set("\(filterMode)", forKey: "filter")
     }
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
+            else { try SMAppService.mainApp.register() }
+        } catch { print("start at login: \(error.localizedDescription)") }
+        buildMenu()
+    }
+    @objc private func openReleases() { NSWorkspace.shared.open(URL(string: Self.releases)!) }
     @objc func quit() { NSApp.terminate(nil) }
 }
 
