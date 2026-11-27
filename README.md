@@ -14,6 +14,7 @@
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/WicioW/inverted-cursor" alt="Latest release"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/WicioW/inverted-cursor/total" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey" alt="License: PolyForm Noncommercial"></a>
 </p>
 
 <p align="center">
@@ -128,3 +129,10 @@ README pictures: `swiftc -O tools/readme/shots.swift -o .build/shots && .build/s
 
 The backdrop-layer technique comes from [cursor-fatuus](https://github.com/vinzdef/cursor-fatuus);
 hiding the system cursor through SkyLight follows MacCursor and Cursorlight.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): InvertedCursor is source-available, not open source in the
+OSI sense. You may read, change and use it for any noncommercial purpose (personal use, study, hobby
+projects, charities, schools). Selling it or using it commercially needs the author's permission:
+open an issue.
