@@ -6,6 +6,7 @@
 //      window server changes the cursor (technique: MacCursor / Cursorlight).
 // Everything here is private API. Build: tools/make-app.sh
 import AppKit
+import CryptoKit
 import ServiceManagement
 
 // MARK: - Cursor silhouette
@@ -367,7 +368,9 @@ final class App: NSObject, NSApplicationDelegate {
         .flatMap { name in FilterMode.allCases.first { "\($0)" == name } } ?? .step
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     private static let releases = "https://github.com/WicioW/inverted-cursor/releases/latest"
+    private static let downloads = "https://github.com/WicioW/inverted-cursor/releases/download"
     private var newVersion: String?   // set once GitHub has a release newer than this build
+    private var updating = false
     /// IC_OFFSET=n draws the overlay n points right of the pointer (debug: compare with
     /// the real cursor when running with IC_NOHIDE=1).
     private let debugOffset = ProcessInfo.processInfo.environment["IC_OFFSET"].flatMap(Double.init) ?? 0
@@ -387,8 +390,8 @@ final class App: NSObject, NSApplicationDelegate {
         Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.checkForUpdate() }
     }
 
-    /// Asks GitHub for the latest release and shows it in the menu when it is newer. It only
-    /// tells: installing is the user's download, as the first time.
+    /// Asks GitHub for the latest release and offers it in the menu when it is newer.
+    /// IC_UPDATE=1 installs it at once (unattended self-checks).
     private func checkForUpdate() {
         guard let current = Self.version,
               let url = URL(string: "https://api.github.com/repos/WicioW/inverted-cursor/releases/latest") else { return }
@@ -397,8 +400,47 @@ final class App: NSObject, NSApplicationDelegate {
                   let tag = json["tag_name"] as? String else { return }
             let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
             guard latest.compare(current, options: .numeric) == .orderedDescending else { return }
-            DispatchQueue.main.async { self?.newVersion = latest; self?.buildMenu() }
+            DispatchQueue.main.async {
+                self?.newVersion = latest; self?.buildMenu()
+                if ProcessInfo.processInfo.environment["IC_UPDATE"] != nil { self?.installUpdate() }
+            }
         }.resume()
+    }
+
+    /// Downloads the release's zip, checks its SHA-256 against the published one, puts the new
+    /// bundle in place of this one and starts it. The app downloads the file itself, so it gets
+    /// no quarantine mark and macOS does not block the new copy. If anything fails, opens the
+    /// releases page instead (the manual way).
+    @objc private func installUpdate() {
+        let here = Bundle.main.bundleURL
+        guard let v = newVersion, !updating else { return }
+        guard here.pathExtension == "app" else { return openReleases() }
+        updating = true; buildMenu()
+        DispatchQueue.global().async { [self] in
+            let fm = FileManager.default
+            var ok = false
+            if let from = URL(string: "\(Self.downloads)/v\(v)/InvertedCursor-\(v).zip"),
+               let zip = try? Data(contentsOf: from),
+               let sum = try? String(contentsOf: from.appendingPathExtension("sha256"), encoding: .utf8),
+               sum.hasPrefix(SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()),
+               let dir = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: here, create: true) {
+                let file = dir.appendingPathComponent("update.zip"), new = dir.appendingPathComponent("InvertedCursor.app")
+                if (try? zip.write(to: file)) != nil,
+                   let unzip = try? Process.run(URL(fileURLWithPath: "/usr/bin/ditto"), arguments: ["-x", "-k", file.path, dir.path]) {
+                    unzip.waitUntilExit()
+                    ok = unzip.terminationStatus == 0 && Bundle(url: new)?.bundleIdentifier == Bundle.main.bundleIdentifier
+                        && (try? fm.replaceItemAt(here, withItemAt: new)) != nil
+                }
+                try? fm.removeItem(at: dir)
+            }
+            DispatchQueue.main.async {
+                guard ok else { self.updating = false; self.buildMenu(); return self.openReleases() }
+                // The new copy starts once this one is gone: only one may run (see the lock below).
+                _ = try? Process.run(URL(fileURLWithPath: "/bin/sh"), arguments: [
+                    "-c", "while kill -0 $0 2>/dev/null; do sleep 0.2; done; open \"$1\"", "\(getpid())", here.path])
+                self.quit()
+            }
+        }
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -502,7 +544,8 @@ final class App: NSObject, NSApplicationDelegate {
             menu.addItem(i)
         }
         if let newVersion {
-            item("Update Available: \(newVersion)…", #selector(openReleases), on: false)
+            if updating { menu.addItem(NSMenuItem(title: "Updating…", action: nil, keyEquivalent: "")) }
+            else { item("Install Update \(newVersion)", #selector(installUpdate), on: false) }
             menu.addItem(.separator())
         }
         item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false)

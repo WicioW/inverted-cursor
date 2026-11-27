@@ -53,8 +53,9 @@ Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build i
    ```
 
 The menu bar icon's menu has **Start at Login**, and remembers the mode you pick. Once a day the
-app asks GitHub whether a newer release exists and, if so, shows **Update Available** at the top of
-the menu; it opens the download page, nothing installs on its own.
+app asks GitHub whether a newer release exists and, if so, shows **Install Update** at the top of
+the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
+nothing installs without that click. macOS does not block an update: only the first launch.
 
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 
