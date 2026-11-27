@@ -1,6 +1,7 @@
 // README pictures: the arrow cursor drawn over test backgrounds with the same per-pixel formulas
 // the app's filters use (main.swift, makeFilter). Rendered, not screenshots: the real overlay is
 // composited by the window server.   swiftc -O tools/readme/shots.swift -o .build/shots && .build/shots docs/readme
+// Quit InvertedCursor first: while it runs, the system arrow is its transparent replacement.
 import AppKit
 
 _ = NSApplication.shared  // without it NSCursor.arrow.image has size 0
@@ -29,12 +30,14 @@ func arrow(scale: Int) -> (w: Int, h: Int, solid: [Bool]) {
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
     img.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
     let px = ctx.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
-    return (w, h, (0..<w * h).map { px[$0 * 4 + 3] > 127 })
+    let solid = (0..<w * h).map { px[$0 * 4 + 3] > 127 }
+    guard solid.contains(true) else { print("The system arrow is blank: quit InvertedCursor first"); exit(1) }
+    return (w, h, solid)
 }
 
 /// One picture: `background` everywhere, `mode` applied inside each arrow; text drawn last.
-func render(_ name: String, w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
-            background: (Int, Int) -> RGB, mode: (Int) -> ((RGB) -> RGB), labels: [(String, Int)] = []) {
+func picture(w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
+             background: (Int, Int) -> RGB, mode: (Int) -> ((RGB) -> RGB), labels: [(String, Int)] = []) -> CGImage {
     let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     let px = ctx.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
@@ -55,7 +58,11 @@ func render(_ name: String, w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: I
         (text as NSString).draw(at: NSPoint(x: 24, y: h - top - 34), withAttributes: [
             .font: NSFont.systemFont(ofSize: 24, weight: .medium), .foregroundColor: NSColor(white: 0.92, alpha: 1)])
     }
-    let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
+    return ctx.makeImage()!
+}
+func render(_ name: String, w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
+            background: (Int, Int) -> RGB, mode: (Int) -> ((RGB) -> RGB), labels: [(String, Int)] = []) {
+    let rep = NSBitmapImageRep(cgImage: picture(w: w, h: h, arrows: arrows, scale: scale, background: background, mode: mode, labels: labels))
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
 }
 
@@ -82,4 +89,20 @@ do {
            mode: { y in modes[min(modes.count - 1, y / row)].1 },
            labels: modes.enumerated().map { ($1.0, $0 * row + 10) })
 }
-print("Wrote \(outDir)/hero.png, modes.png")
+// demo.gif: the arrow crosses blocks of flat colors (a GIF has 256 colors, a gradient would band)
+// on a wave, so it also straddles the border between the rows. A loop: out on the right, in on the left.
+do {
+    let w = 800, h = 240, block = 100, frames = 120
+    let top: [RGB] = [(1, 1, 1), hsl(0.13, 0.9, 0.6), hsl(0.55, 0.8, 0.75), (0.5, 0.5, 0.5),
+                      hsl(0, 0.8, 0.55), hsl(0.33, 0.7, 0.45), hsl(0.62, 0.8, 0.5), (0, 0, 0)]
+    let gif = CGImageDestinationCreateWithURL(URL(fileURLWithPath: "\(outDir)/demo.gif") as CFURL, "com.compuserve.gif" as CFString, frames, nil)!
+    CGImageDestinationSetProperties(gif, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+    for f in 0..<frames {
+        let t = Double(f) / Double(frames)
+        let frame = picture(w: w, h: h, arrows: [(x: Int(-90 + t * Double(w + 90)), y: Int(60 + 70 * sin(t * 4 * .pi)))], scale: 5,
+                            background: { x, y in top[y < h / 2 ? x / block : 7 - x / block] }, mode: { _ in modes[1].1 })
+        CGImageDestinationAddImage(gif, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.04]] as CFDictionary)
+    }
+    CGImageDestinationFinalize(gif)
+}
+print("Wrote \(outDir)/hero.png, modes.png, demo.gif")

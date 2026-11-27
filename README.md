@@ -32,6 +32,10 @@ it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-bea
   sees your screen
 - Lives in the menu bar, no Dock icon
 
+<p align="center">
+  <img src="docs/readme/demo.gif" width="800" alt="The arrow moving across blocks of color, changing color pixel by pixel as it crosses each border">
+</p>
+
 > The pictures here are rendered with the app's formulas, not captured: macOS leaves the pointer
 > out of screenshots.
 
@@ -125,6 +129,8 @@ tools/release.sh 0.1.0 --publish
 ```
 
 README pictures: `swiftc -O tools/readme/shots.swift -o .build/shots && .build/shots docs/readme`.
+Quit InvertedCursor before this and before a release: both draw the system arrow, which is
+transparent while the app runs.
 
 ## Credits
 

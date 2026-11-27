@@ -21,6 +21,8 @@ func arrowMask(scale: Int) -> CGImage {
                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
     let dst = gray.data!.bindMemory(to: UInt8.self, capacity: w * h)
     for i in 0..<w * h { dst[i] = src[i * 4 + 3] > 127 ? 255 : 0 }
+    // While InvertedCursor runs, the system arrow is its transparent replacement.
+    guard (0..<w * h).contains(where: { dst[$0] == 255 }) else { print("The system arrow is blank: quit InvertedCursor first"); exit(1) }
     return gray.makeImage()!
 }
 
