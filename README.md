@@ -34,8 +34,8 @@ it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-bea
 
 Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build is untested.
 
-1. Download `InvertedCursor-<version>.zip` from [Releases](../../releases/latest), unzip it and
-   move `InvertedCursor.app` to `/Applications`.
+1. Download `InvertedCursor-<version>.dmg` from [Releases](../../releases/latest), open it and
+   drag `InvertedCursor.app` to `Applications`.
 2. Open it. InvertedCursor is not notarized by Apple, so macOS blocks the first launch. Go to
    **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
    ```bash
@@ -68,9 +68,11 @@ Two independent parts, both in [`InvertedCursor/main.swift`](InvertedCursor/main
    `CABackdropLayer` (the layer behind macOS blur effects) with a color filter instead of a blur,
    masked to the pointer's silhouette and moved to the mouse position on every display refresh.
    The window server applies the filter to whatever is behind the layer.
-2. **The real pointer is hidden** by registering a fully transparent cursor with SkyLight and
-   putting it back whenever an app changes the cursor. Each change also tells the app which shape
-   the system wanted, and that becomes the new silhouette.
+2. **The real pointer is hidden** by replacing the images of the system's cursors (arrow, I-beam,
+   hand, resize…) with transparent ones while the app runs; quitting puts the originals back.
+   Each replacement carries a number, so the app knows which shape the system wanted, and that
+   becomes the new silhouette. A cursor that is an app's own picture is hidden right after it
+   appears instead.
 
 ## FAQ
 
@@ -88,12 +90,13 @@ Notarization needs a paid Apple Developer Program membership, and InvertedCursor
 once with **Open Anyway**.
 
 ### The pointer is stuck invisible
-Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. After a
-crash, logging out and in resets every cursor.
+Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. If the app
+crashed or was force-quit, open it again and quit it: it finds the saved originals and puts them
+back. Logging out and in also resets every cursor.
 
 ### Known limits
 - The inverted pointer trails the real position by up to one frame.
-- The system pointer can flash for a moment when an app changes it.
+- An app's own cursor picture (not one of the system's) can flash for a moment before it is hidden.
 - The chosen mode is not remembered between launches, and the app does not start at login yet.
 
 ## Build from source
@@ -105,7 +108,7 @@ tools/make-app.sh
 ```
 
 builds `~/Applications/InvertedCursor.app` and replaces the running copy. A release
-(`dist/InvertedCursor-<version>.zip` + SHA-256; `--publish` also creates the GitHub release):
+(`dist/InvertedCursor-<version>.dmg` and `.zip` + SHA-256; `--publish` also creates the GitHub release):
 
 ```bash
 tools/release.sh 0.1.0 --publish

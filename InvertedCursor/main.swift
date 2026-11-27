@@ -150,6 +150,10 @@ final class OverlayWindow: NSWindow {
 
 // MARK: - Hiding the system cursor (SkyLight)
 
+/// Two layers. The system's own cursors (arrow, I-beam, hand, resize…) get their images replaced
+/// by transparent ones, so an app that sets one of them shows nothing, with no gap. Any other
+/// cursor (an app's own image, an animated one) is caught after the fact: the watcher sees the
+/// cursor seed change and sets a blank cursor, which can leave the real one visible for a frame.
 final class Hider {
     private typealias ConnFn = @convention(c) () -> Int32
     private typealias RegisterFn = @convention(c) (
@@ -162,21 +166,36 @@ final class Hider {
     private typealias SetSystemFn = @convention(c) (Int32, Int32) -> Int32
     private typealias DockFn = @convention(c) (Int32, Bool) -> Int32
     private typealias SetPropFn = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    private typealias CopyFn = @convention(c) (
+        Int32, UnsafePointer<CChar>, UnsafeMutablePointer<CGSize>, UnsafeMutablePointer<CGPoint>,
+        UnsafeMutablePointer<UInt>, UnsafeMutablePointer<CGFloat>, UnsafeMutablePointer<Unmanaged<CFArray>?>) -> Int32
+
+    private struct Original { let name: String, size: CGSize, hotSpot: CGPoint, images: CFArray }
+    /// A replaced system cursor is a transparent image of this size whose hot spot x is its key
+    /// in `swapped`: that is how the watcher tells which cursor an app asked for.
+    private static let swapSize = CGSize(width: 64, height: 64)
+    /// The originals are also registered under this prefix, so a run after a crash can still
+    /// put them back (the window server keeps both until logout).
+    private static let backup = "local.invertedcursor.original."
+    private var swapped: [Int: (original: Original, cursor: NSCursor)] = [:]  // guarded by `lock`
 
     private static let name = "local.invertedcursor.blank"
     private let conn: ConnFn, register: RegisterFn, setRegistered: SetRegisteredFn
     private let seedFn: SeedFn, setSystem: SetSystemFn
-    private let remove: RemoveFn?, dock: DockFn?, setProperty: SetPropFn?
+    private let remove: RemoveFn?, dock: DockFn?, setProperty: SetPropFn?, copy: CopyFn?
 
     private let lock = NSLock()
     private var running = false
     private var lastSeed: Int32 = 0
     private var quiet = 0
-    /// Called on the main thread when another app changed the cursor, before we blank it again.
-    var onForeignCursor: (() -> Void)?
+    /// Called on the main thread with the cursor another app just set (already blanked again).
+    var onForeignCursor: ((NSCursor) -> Void)?
+    private let debug = ProcessInfo.processInfo.environment["IC_DEBUG"] != nil
 
     var seed: Int32 { seedFn() }
     var isHidden: Bool { lock.lock(); defer { lock.unlock() }; return running }
+    /// The real arrow while it is replaced (it is the first cursor `swap()` replaces).
+    var arrow: NSCursor? { lock.lock(); defer { lock.unlock() }; return swapped[1]?.cursor }
 
     init?() {
         guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
@@ -191,16 +210,67 @@ final class Hider {
         remove = load("SLSRemoveRegisteredCursor", RemoveFn.self)
         dock = load("SLSSetDockCursorOverride", DockFn.self)
         setProperty = load("SLSSetConnectionProperty", SetPropFn.self)
+        copy = load("SLSCopyRegisteredCursorImages", CopyFn.self)
+    }
+
+    private static func transparent(pixels: Int) -> CGImage? {
+        CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+    }
+
+    private func put(_ name: String, _ images: CFArray, _ size: CGSize, _ hotSpot: CGPoint) -> Bool {
+        var s = 0
+        return name.withCString {
+            register(conn(), $0, true, true, 1, images, size, hotSpot, &s, CGRect(origin: .zero, size: size), 0, 0)
+        } == 0
+    }
+
+    /// Single-frame cursors only: an animated one (beach ball) stays as it is.
+    private func read(_ name: String, as original: String) -> Original? {
+        var size = CGSize.zero, hot = CGPoint.zero, frames: UInt = 0, duration: CGFloat = 0
+        var images: Unmanaged<CFArray>?
+        guard let copy, name.withCString({ copy(conn(), $0, &size, &hot, &frames, &duration, &images) }) == 0,
+              let list = images?.takeRetainedValue(), frames == 1 else { return nil }
+        return Original(name: original, size: size, hotSpot: hot, images: list)
+    }
+
+    private func swap() {
+        guard let blank = Self.transparent(pixels: 64) else { return }
+        // On macOS 26+ the arrow and I-beam are drawn from the "S" names; the old names only read
+        // as aliases of them. com.apple.cursor.N exists once some app has used cursor N.
+        let names = ["com.apple.coregraphics.ArrowS", "com.apple.coregraphics.IBeamS"]
+            + (0..<52).map { "com.apple.cursor.\($0)" }
+        var found: [Int: (original: Original, cursor: NSCursor)] = [:]
+        for name in names where found.count < 63 {
+            let saved = read(Self.backup + name, as: name)
+            // Smaller ones are placeholders, not what is drawn.
+            guard let o = saved ?? read(name, as: name), o.size.width >= 16,
+                  saved != nil || put(Self.backup + name, o.images, o.size, o.hotSpot) else { continue }
+            let id = found.count + 1
+            guard put(name, [blank] as CFArray, Self.swapSize, CGPoint(x: id, y: 0)) else { continue }
+            let image = NSImage(size: o.size)
+            for cg in o.images as? [CGImage] ?? [] {
+                let r = NSBitmapImageRep(cgImage: cg); r.size = o.size; image.addRepresentation(r)
+            }
+            found[id] = (o, NSCursor(image: image, hotSpot: o.hotSpot))
+        }
+        lock.lock(); swapped = found; lock.unlock()
+    }
+
+    private func unswap() {
+        lock.lock(); let all = swapped; swapped = [:]; lock.unlock()
+        for (_, s) in all {
+            let o = s.original
+            if put(o.name, o.images, o.size, o.hotSpot) { _ = (Self.backup + o.name).withCString { remove?(conn(), $0, true) } }
+        }
     }
 
     /// Returns false when the window server refused the blank cursor.
     @discardableResult func hide() -> Bool {
         guard !isHidden else { return true }
         let size = CGSize(width: 16, height: 16)
-        guard let ctx = CGContext(data: nil, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let blank = ctx.makeImage() else { return false }
+        guard let blank = Self.transparent(pixels: 32) else { return false }
         // Without this the window server ignores cursor changes from a non-frontmost app.
         _ = setProperty?(conn(), conn(), "SetsCursorInBackground" as CFString, kCFBooleanTrue)
         var s = 0
@@ -210,6 +280,7 @@ final class Hider {
         }
         guard err == 0 else { print("register blank cursor failed: \(err)"); return false }
         _ = dock?(conn(), true)  // keep it hidden over the Dock too
+        swap()
         lock.lock(); running = true; lock.unlock()
         apply()
         let t = Thread { [self] in watch() }
@@ -222,6 +293,7 @@ final class Hider {
         lock.lock(); let was = running; running = false; lock.unlock()
         guard was else { return }
         _ = dock?(conn(), false)
+        unswap()
         _ = Self.name.withCString { remove?(conn(), $0, true) }
         _ = setSystem(conn(), 0)  // back to the arrow
     }
@@ -241,18 +313,31 @@ final class Hider {
     private func watch() {
         while true {
             lock.lock()
-            let alive = running, changed = seedFn() != lastSeed
+            let now = seedFn()
+            let alive = running, changed = now != lastSeed
             if !changed { quiet = min(quiet + 1, 601) }
             let idle = quiet > 600
             lock.unlock()
             guard alive else { return }
             if changed {
-                // Let the overlay read the cursor the app wanted, then blank it again.
-                DispatchQueue.main.sync { self.onForeignCursor?() }
-                apply()
+                // The real cursor is on screen until apply() returns, so only the read that must
+                // come first happens before it, right here (waiting for the main thread cost
+                // whole frames); the silhouette is worked out afterwards.
+                let t0 = DispatchTime.now().uptimeNanoseconds
+                let wanted = NSCursor.currentSystem
+                lock.lock()
+                let known = wanted.flatMap { $0.image.size == Self.swapSize && $0.hotSpot.y == 0 ? swapped[Int($0.hotSpot.x)]?.cursor : nil }
+                if known != nil { lastSeed = now }  // already transparent: leave it, or the app sets it again
+                lock.unlock()
+                if known == nil { apply() }
+                if debug {
+                    print(known != nil ? "swapped cursor, never shown"
+                          : "real cursor shown ~\((DispatchTime.now().uptimeNanoseconds - t0) / 1000) µs + poll")
+                }
+                if let c = known ?? wanted { DispatchQueue.main.async { self.onForeignCursor?(c) } }
                 nudge()
             }
-            usleep(idle ? 16_000 : 400)
+            usleep(idle ? 2_000 : 400)
         }
     }
 }
@@ -264,7 +349,8 @@ final class App: NSObject, NSApplicationDelegate {
     private var link: CADisplayLink?
     private var lastMouse: CGPoint?
     private var lastSeed: Int32 = 0
-    private var shape = Shape.of(.arrow)!
+    /// nil only when a run that crashed left the arrow transparent, until `hide()` recovers it.
+    private var shape = Shape.of(.arrow)
     private let hider = Hider()
     private var filterMode = ProcessInfo.processInfo.environment["IC_FILTER"]
         .flatMap { name in FilterMode.allCases.first { "\($0)" == name } } ?? .step
@@ -275,12 +361,13 @@ final class App: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         if let s = Shape.of(NSCursor.currentSystem ?? .arrow) { shape = s }
-        hider?.onForeignCursor = { [weak self] in self?.readCursor() }
+        hider?.onForeignCursor = { [weak self] in self?.readCursor($0) }
         rebuild()
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.rebuild() }
         if ProcessInfo.processInfo.environment["IC_NOHIDE"] == nil { setHidden(true) }
+        if shape == nil, let s = hider?.arrow.flatMap(Shape.of) { shape = s; configureAll() }
         buildMenu()
     }
 
@@ -299,14 +386,18 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     /// Another app set a cursor (arrow, I-beam, hand…): adopt its silhouette.
-    private func readCursor() {
-        guard let s = NSCursor.currentSystem.flatMap(Shape.of) else { return }
+    private func readCursor(_ cursor: NSCursor? = NSCursor.currentSystem) {
+        guard let s = cursor.flatMap(Shape.of) else { return }
         shape = s
+        // One transaction: a new shape at the old hot spot's position would jump for a frame.
+        CATransaction.begin()
         configureAll()
-        lastMouse = nil  // hot spot may have changed
+        place(NSEvent.mouseLocation)
+        CATransaction.commit()
     }
 
     private func configureAll() {
+        guard let shape else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         windows.forEach { $0.configure(shape: shape, filter: filterMode) }
         CATransaction.commit()
@@ -329,8 +420,13 @@ final class App: NSObject, NSApplicationDelegate {
         if let hider, !hider.isHidden, hider.seed != lastSeed { lastSeed = hider.seed; readCursor() }
         let mouse = NSEvent.mouseLocation
         guard mouse != lastMouse else { return }
-        lastMouse = mouse
         hider?.nudge()
+        place(mouse)
+    }
+
+    private func place(_ mouse: CGPoint) {
+        lastMouse = mouse
+        guard let shape else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for w in windows {
             w.holder.position = CGPoint(
