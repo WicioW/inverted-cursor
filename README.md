@@ -101,8 +101,9 @@ once with **Open Anyway**.
 
 ### The pointer is stuck invisible
 Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. If the app
-crashed or was force-quit, open it again and quit it: it finds the saved originals and puts them
-back. Logging out and in also resets every cursor.
+crashes or is force-quit, a second small process (the same binary, started as a watchdog) notices
+and puts the pointer back. If even that was killed, open the app again and quit it: it finds the
+saved originals and restores them. Logging out and in also resets every cursor.
 
 ### Known limits
 - The inverted pointer trails the real position by up to one frame.

@@ -236,14 +236,23 @@ final class Hider {
         return Original(name: original, size: size, hotSpot: hot, images: list)
     }
 
+    // On macOS 26+ the arrow and I-beam are drawn from the "S" names; the old names only read
+    // as aliases of them. com.apple.cursor.N exists once some app has used cursor N.
+    private static let names = ["com.apple.coregraphics.ArrowS", "com.apple.coregraphics.IBeamS"]
+        + (0..<52).map { "com.apple.cursor.\($0)" }
+
+    /// Puts back the originals that a copy which died without `show()` left replaced.
+    func recover() {
+        for name in Self.names {
+            guard let o = read(Self.backup + name, as: name), put(name, o.images, o.size, o.hotSpot) else { continue }
+            _ = (Self.backup + name).withCString { remove?(conn(), $0, true) }
+        }
+    }
+
     private func swap() {
         guard let blank = Self.transparent(pixels: 64) else { return }
-        // On macOS 26+ the arrow and I-beam are drawn from the "S" names; the old names only read
-        // as aliases of them. com.apple.cursor.N exists once some app has used cursor N.
-        let names = ["com.apple.coregraphics.ArrowS", "com.apple.coregraphics.IBeamS"]
-            + (0..<52).map { "com.apple.cursor.\($0)" }
         var found: [Int: (original: Original, cursor: NSCursor)] = [:]
-        for name in names where found.count < 63 {
+        for name in Self.names where found.count < 63 {
             let saved = read(Self.backup + name, as: name)
             // Smaller ones are placeholders, not what is drawn.
             guard let o = saved ?? read(name, as: name), o.size.width >= 16,
@@ -392,7 +401,10 @@ final class App: NSObject, NSApplicationDelegate {
         }.resume()
     }
 
-    func applicationWillTerminate(_ note: Notification) { hider?.show() }
+    func applicationWillTerminate(_ note: Notification) {
+        hider?.show()
+        watchdog.fileHandleForWriting.write(Data([1]))  // restored: nothing for the watchdog to do
+    }
 
     private func setHidden(_ on: Bool) {
         guard let hider else { print("SkyLight symbols missing: system cursor stays visible"); return }
@@ -530,9 +542,29 @@ final class App: NSObject, NSApplicationDelegate {
 // it away from the first when it quits. The lock is released by the system when the process
 // ends, however it ends.
 let lockFile = open(NSTemporaryDirectory() + "local.invertedcursor.lock", O_CREAT | O_RDWR, 0o600)
+
+// The watchdog: this binary again, started by the app below. Its stdin is a pipe that only the
+// app holds open, so reading ends when the app does. If the app did not say first that it
+// restored the cursors (a crash, kill -9), the watchdog puts them back, unless a new copy
+// already runs (that one finds the saved originals itself).
+if CommandLine.arguments.dropFirst().first == "--watchdog" {
+    signal(SIGINT, SIG_IGN); signal(SIGTERM, SIG_IGN)  // Ctrl+C and pkill reach it too: outlive the app
+    let restored = !FileHandle.standardInput.readDataToEndOfFile().isEmpty
+    if !restored, lockFile >= 0, flock(lockFile, LOCK_EX | LOCK_NB) == 0 { Hider()?.recover() }
+    exit(0)
+}
+
 if lockFile < 0 || flock(lockFile, LOCK_EX | LOCK_NB) != 0 {
     FileHandle.standardError.write(Data("InvertedCursor is already running\n".utf8))
     exit(0)
+}
+let watchdog = Pipe()
+do {
+    let p = Process()
+    p.executableURL = Bundle.main.executableURL
+    p.arguments = ["--watchdog"]
+    p.standardInput = watchdog
+    try? p.run()
 }
 
 let app = NSApplication.shared
