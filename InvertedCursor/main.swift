@@ -4,7 +4,7 @@
 //      cursor's silhouette, moved to the pointer every frame (technique: cursor-fatuus).
 //   2. Hider: registers a transparent cursor with SkyLight and re-applies it whenever the
 //      window server changes the cursor (technique: MacCursor / Cursorlight).
-// Everything here is private API. Build: swiftc -O -swift-version 5 main.swift -o InvertedCursor
+// Everything here is private API. Build: tools/make-app.sh
 import AppKit
 
 // MARK: - Cursor silhouette
@@ -69,10 +69,10 @@ struct Shape {
 // MARK: - Overlay
 
 enum FilterMode: String, CaseIterable {
-    case outlined = "Odwrócenie + obrys (dokładne 180°, szary też widać)"
-    case step = "Odwrócenie z progiem (szary też widać)"
-    case blackWhite = "Czarno-biały (największy kontrast)"
-    case invert = "Czyste odwrócenie (jak Windows)"
+    case step = "Threshold Invert (visible on grey)"
+    case blackWhite = "Black & White (highest contrast)"
+    case invert = "Pure Invert (like Windows)"
+    case outlined = "Pure Invert + Outline"
 }
 
 /// Plain inversion maps mid-grey to itself. These matrices snap each output to 0 or 1
@@ -350,13 +350,16 @@ final class App: NSObject, NSApplicationDelegate {
             i.target = self; i.state = on ? .on : .off; i.tag = tag
             menu.addItem(i)
         }
-        item("Ukryj systemowy kursor", #selector(toggleHide), on: hider?.isHidden ?? false)
+        item("Hide System Cursor",#selector(toggleHide), on: hider?.isHidden ?? false)
         menu.addItem(.separator())
         for (n, mode) in FilterMode.allCases.enumerated() {
             item(mode.rawValue, #selector(pickFilter), on: filterMode == mode, tag: n)
         }
         menu.addItem(.separator())
-        item("Zakończ", #selector(quit), on: false)
+        if let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            menu.addItem(NSMenuItem(title: "InvertedCursor \(v)", action: nil, keyEquivalent: ""))  // no action: greyed out
+        }
+        item("Quit", #selector(quit), on: false)
         status.menu = menu
     }
 

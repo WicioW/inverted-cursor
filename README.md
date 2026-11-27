@@ -1,0 +1,119 @@
+<h1 align="center">InvertedCursor</h1>
+
+<p align="center">
+  <b>The Windows "inverted" mouse pointer, on macOS.</b><br>
+  Every pixel of the pointer takes the opposite color of what is under it,
+  so it stands out on any background.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/WicioW/inverted-cursor" alt="Latest release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/WicioW/inverted-cursor/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
+</p>
+
+<p align="center">
+  <img src="docs/readme/hero.png" width="800" alt="The arrow pointer over a field of colors: black on light colors, the opposite color on saturated ones, white on dark ones">
+</p>
+
+macOS can make the pointer bigger or give it a fixed color, but a fixed color always disappears
+on something. Windows has had the answer for decades: a pointer that inverts whatever is behind
+it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-beam, hand, resize…).
+
+- **Per pixel, not per pointer**: half over white and half over black, the pointer is half black
+  and half white
+- **Visible on grey too**, where the classic Windows inversion fades out
+- **No screen recording, no permissions**: the window server does the inversion, the app never
+  sees your screen
+- Lives in the menu bar (**⬉**), no Dock icon
+
+> The pictures here are rendered with the app's formulas, not captured: macOS leaves the pointer
+> out of screenshots.
+
+## Install
+
+Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build is untested.
+
+1. Download `InvertedCursor-<version>.zip` from [Releases](../../releases/latest), unzip it and
+   move `InvertedCursor.app` to `/Applications`.
+2. Open it. InvertedCursor is not notarized by Apple, so macOS blocks the first launch. Go to
+   **System Settings → Privacy & Security** and click **Open Anyway**. Or, in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/InvertedCursor.app
+   ```
+
+To stop, choose **Quit** from the **⬉** menu: the normal pointer comes back at once.
+
+## Modes
+
+Pick one in the **⬉** menu.
+
+<img src="docs/readme/modes.png" width="800" alt="Three modes over a grey ramp and a hue sweep: pure invert fades out on mid-grey, threshold invert and black and white stay visible">
+
+| Mode | Each pixel becomes | Good for |
+|---|---|---|
+| **Threshold Invert** (default) | Each color channel jumps to the far end: below 46 % → full, above → zero. Keeps the opposite hue. | Everyday use |
+| **Black & White** | White on dark, black on light, decided by brightness | Highest contrast |
+| **Pure Invert** | `255 − c`, exactly what Windows does | The classic look. Mid-grey inverts to mid-grey, so the pointer vanishes there |
+| **Pure Invert + Outline** | Pure invert with a thin black-or-white ring | Exact inversion that survives grey |
+
+46 % is where black and white contrast equally with the background (about 4.6 : 1), so the worst
+case is still easy to see.
+
+## How it works
+
+Two independent parts, both in [`InvertedCursor/main.swift`](InvertedCursor/main.swift):
+
+1. **The inverted pointer** is a transparent, click-through window above everything. It holds a
+   `CABackdropLayer` (the layer behind macOS blur effects) with a color filter instead of a blur,
+   masked to the pointer's silhouette and moved to the mouse position on every display refresh.
+   The window server applies the filter to whatever is behind the layer.
+2. **The real pointer is hidden** by registering a fully transparent cursor with SkyLight and
+   putting it back whenever an app changes the cursor. Each change also tells the app which shape
+   the system wanted, and that becomes the new silhouette.
+
+## FAQ
+
+### Does it use private APIs?
+Yes, both parts: `CABackdropLayer` / `CAFilter` (QuartzCore) and the cursor functions of SkyLight.
+It needs no changes to System Integrity Protection, but a macOS update can break it, and it cannot
+go to the App Store.
+
+### Does it record my screen?
+No. The app never receives pixels: it asks the window server to draw a filtered copy of what is
+behind one small layer. That is why macOS asks for no permission.
+
+### Why does macOS block the first launch?
+Notarization needs a paid Apple Developer Program membership, and InvertedCursor is free. Allow it
+once with **Open Anyway**.
+
+### The pointer is stuck invisible
+Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. After a
+crash, logging out and in resets every cursor.
+
+### Known limits
+- The inverted pointer trails the real position by up to one frame.
+- The system pointer can flash for a moment when an app changes it.
+- The chosen mode is not remembered between launches, and the app does not start at login yet.
+
+## Build from source
+
+Needs the Xcode Command Line Tools (`xcode-select --install`); no Xcode project.
+
+```bash
+tools/make-app.sh
+```
+
+builds `~/Applications/InvertedCursor.app` and replaces the running copy. A release
+(`dist/InvertedCursor-<version>.zip` + SHA-256; `--publish` also creates the GitHub release):
+
+```bash
+tools/release.sh 0.1.0 --publish
+```
+
+README pictures: `swiftc -O tools/readme/shots.swift -o .build/shots && .build/shots docs/readme`.
+
+## Credits
+
+The backdrop-layer technique comes from [cursor-fatuus](https://github.com/vinzdef/cursor-fatuus);
+hiding the system cursor through SkyLight follows MacCursor and Cursorlight.

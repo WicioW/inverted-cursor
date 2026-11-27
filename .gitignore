@@ -1,3 +1,5 @@
 # built binary
 /InvertedCursor/InvertedCursor
+.build/
+dist/
 .DS_Store
