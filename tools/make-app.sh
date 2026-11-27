@@ -20,6 +20,8 @@ APP="$OUT/InvertedCursor.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/InvertedCursor "$APP/Contents/MacOS/InvertedCursor"
+mkdir -p "$APP/Contents/Resources"
+cp assets/AppIcon.icns "$APP/Contents/Resources/"   # drawn by tools/make-icon.sh
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -27,6 +29,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <dict>
     <key>CFBundleIdentifier</key><string>io.github.wiciow.invertedcursor</string>
     <key>CFBundleName</key><string>InvertedCursor</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleExecutable</key><string>InvertedCursor</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>

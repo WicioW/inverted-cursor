@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/AppIcon-1024.png" width="128" alt="InvertedCursor icon">
+</p>
+
 <h1 align="center">InvertedCursor</h1>
 
 <p align="center">
@@ -25,7 +29,7 @@ it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-bea
 - **Visible on grey too**, where the classic Windows inversion fades out
 - **No screen recording, no permissions**: the window server does the inversion, the app never
   sees your screen
-- Lives in the menu bar (**⬉**), no Dock icon
+- Lives in the menu bar, no Dock icon
 
 > The pictures here are rendered with the app's formulas, not captured: macOS leaves the pointer
 > out of screenshots.
@@ -42,11 +46,11 @@ Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build i
    xattr -dr com.apple.quarantine /Applications/InvertedCursor.app
    ```
 
-To stop, choose **Quit** from the **⬉** menu: the normal pointer comes back at once.
+To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 
 ## Modes
 
-Pick one in the **⬉** menu.
+Pick one in the menu bar icon's menu.
 
 <img src="docs/readme/modes.png" width="800" alt="Three modes over a grey ramp and a hue sweep: pure invert fades out on mid-grey, threshold invert and black and white stay visible">
 

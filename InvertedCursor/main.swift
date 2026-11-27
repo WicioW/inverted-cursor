@@ -438,8 +438,30 @@ final class App: NSObject, NSApplicationDelegate {
 
     // MARK: Menu (variants to compare by eye)
 
+    /// A computer mouse, left half solid and right half outlined, the wheel swapped on each side
+    /// (the app icon's picture in one color). Not an arrow: that reads as a second pointer.
+    /// A template image: macOS colors it for a light or dark menu bar.
+    private static let menuBarIcon: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            NSColor.black.set()
+            let outline = NSBezierPath(roundedRect: NSRect(x: 5.1, y: 2.1, width: 7.8, height: 13.8), xRadius: 3.9, yRadius: 3.9)
+            outline.lineWidth = 1.2
+            outline.stroke()
+            NSRect(x: 9, y: 4.2, width: 0.9, height: 3).fill()   // wheel, right half
+            // Left half of the body, minus the wheel's left half (even-odd).
+            let solid = NSBezierPath(roundedRect: NSRect(x: 4.5, y: 1.5, width: 9, height: 15), xRadius: 4.5, yRadius: 4.5)
+            solid.appendRect(NSRect(x: 8.1, y: 4.2, width: 1.8, height: 3))
+            solid.windingRule = .evenOdd
+            NSBezierPath(rect: NSRect(x: 0, y: 0, width: 9, height: 18)).addClip()
+            solid.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     private func buildMenu() {
-        status.button?.title = "⬉"
+        status.button?.image = Self.menuBarIcon
         let menu = NSMenu()
         func item(_ title: String, _ sel: Selector, on: Bool, tag: Int = 0) {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
@@ -464,6 +486,15 @@ final class App: NSObject, NSApplicationDelegate {
         filterMode = FilterMode.allCases[sender.tag]; configureAll(); buildMenu()
     }
     @objc func quit() { NSApp.terminate(nil) }
+}
+
+// One copy per user: the cursor swap is shared by the whole session, so a second copy would take
+// it away from the first when it quits. The lock is released by the system when the process
+// ends, however it ends.
+let lockFile = open(NSTemporaryDirectory() + "local.invertedcursor.lock", O_CREAT | O_RDWR, 0o600)
+if lockFile < 0 || flock(lockFile, LOCK_EX | LOCK_NB) != 0 {
+    FileHandle.standardError.write(Data("InvertedCursor is already running\n".utf8))
+    exit(0)
 }
 
 let app = NSApplication.shared
