@@ -558,6 +558,19 @@ final class App: NSObject, NSApplicationDelegate {
             item("Start at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
             menu.addItem(.separator())
         }
+        item("Support on Ko-fi…", #selector(openSupport), on: false)
+        // A menu draws a symbol in the text color whatever its configuration: paint a copy instead.
+        if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil) {
+            let painted = NSImage(size: cup.size), r = NSRect(origin: .zero, size: cup.size)
+            painted.lockFocus()
+            cup.draw(in: r)
+            NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1).set()  // Ko-fi's coral
+            r.fill(using: .sourceAtop)
+            painted.unlockFocus()
+            menu.items.last?.image = painted
+            // macOS 27 hides menu item images unless the item asks for them.
+            if #available(macOS 27.0, *) { menu.items.last?.preferredImageVisibility = .visible }
+        }
         if let v = Self.version {
             menu.addItem(NSMenuItem(title: "InvertedCursor \(v)", action: nil, keyEquivalent: ""))  // no action: greyed out
         }
@@ -578,6 +591,7 @@ final class App: NSObject, NSApplicationDelegate {
         buildMenu()
     }
     @objc private func openReleases() { NSWorkspace.shared.open(URL(string: Self.releases)!) }
+    @objc private func openSupport() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/wiciow")!) }  // also README, .github/FUNDING.yml
     @objc func quit() { NSApp.terminate(nil) }
 }
 

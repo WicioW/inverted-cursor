@@ -138,6 +138,13 @@ transparent while the app runs.
 The backdrop-layer technique comes from [cursor-fatuus](https://github.com/vinzdef/cursor-fatuus);
 hiding the system cursor through SkyLight follows MacCursor and Cursorlight.
 
+## Support
+
+InvertedCursor is free and stays free. If it helps you, you can buy me a coffee. It's a tip:
+it doesn't unlock features or buy priority for issues.
+
+<a href="https://ko-fi.com/wiciow"><img src="https://img.shields.io/badge/Ko--fi-Support%20InvertedCursor-FF5E5B?logo=kofi&logoColor=white" alt="Support InvertedCursor on Ko-fi"></a>
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE): InvertedCursor is source-available, not open source in the
