@@ -61,7 +61,7 @@ func render(scale: CGFloat, to path: String) {
     text("First launch", 254, size: 14, weight: .semibold)
     for (n, line) in ["1.  Drag InvertedCursor to Applications and open it.",
                       "2.  macOS says it can't verify the app: click Done.",
-                      "3.  System Settings → Privacy & Security → Open Anyway."].enumerated() {
+                      "3.  System Settings → Privacy & Security → scroll to the bottom → Open Anyway."].enumerated() {
         text(line, 278 + CGFloat(n) * 24, size: 13)
     }
     text("InvertedCursor isn't notarized by Apple. Its code is open: github.com/WicioW/inverted-cursor", 356, size: 11, gray: 0.6)
