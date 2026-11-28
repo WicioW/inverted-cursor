@@ -13,6 +13,7 @@
 <p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/WicioW/inverted-cursor" alt="Latest release"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/WicioW/inverted-cursor/total" alt="Downloads"></a>
+  <a href="https://wiciow.github.io/inverted-cursor/"><img src="https://img.shields.io/badge/website-try%20it%20in%20your%20browser-black" alt="Website: try it in your browser"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-blue" alt="macOS 14 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey" alt="License: PolyForm Noncommercial"></a>
 </p>
