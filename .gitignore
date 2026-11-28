@@ -3,3 +3,5 @@
 .build/
 dist/
 .DS_Store
+# outreach research: contact lists, not for the public repo
+/research/

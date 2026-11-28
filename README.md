@@ -5,8 +5,8 @@
 <h1 align="center">InvertedCursor</h1>
 
 <p align="center">
-  <b>The Windows "inverted" mouse pointer, on macOS.</b><br>
-  Every pixel of the pointer takes the opposite color of what is under it,
+  <b>The Windows "inverted" mouse cursor, on macOS.</b><br>
+  Every pixel of the mouse pointer takes the opposite color of what is under it,
   so it stands out on any background.
 </p>
 
@@ -18,16 +18,19 @@
 </p>
 
 <p align="center">
-  <img src="docs/readme/hero.png" width="800" alt="The arrow pointer over a field of colors: black on light colors, the opposite color on saturated ones, white on dark ones">
+  <img src="docs/readme/hero.png" width="800" alt="Inverted mouse cursor on macOS: the arrow pointer over a field of colors: black on light colors, the opposite color on saturated ones, white on dark ones">
 </p>
 
 macOS can make the pointer bigger or give it a fixed color, but a fixed color always disappears
-on something. Windows has had the answer for decades: a pointer that inverts whatever is behind
+on something: a white pointer on a white page, a black I-beam on a dark terminal or in dark mode.
+Windows has had the answer for decades: a pointer that inverts whatever is behind
 it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-beam, hand, resize…).
 
 - **Per pixel, not per pointer**: half over white and half over black, the pointer is half black
   and half white
 - **Visible on grey too**, where the classic Windows inversion fades out
+- **Helps with low vision**: the pointer stays easy to see at any size, and the text under it
+  stays readable
 - **No screen recording, no permissions**: the window server does the inversion, the app never
   sees your screen
 - Lives in the menu bar, no Dock icon
@@ -89,7 +92,26 @@ Two independent parts, both in [`InvertedCursor/main.swift`](InvertedCursor/main
    becomes the new silhouette. A cursor that is an app's own picture is hidden right after it
    appears instead.
 
+## Compared with other tools
+
+| Tool | What it does | Inverts what is under the pointer? |
+|---|---|---|
+| macOS pointer settings (Accessibility → Display → Pointer) | Size, one outline color, one fill color | No: the colors are fixed |
+| macOS Invert Colors | Inverts the whole screen | No: everything changes, not the pointer |
+| [Mousecape](https://github.com/alexzielenski/Mousecape) and cursor themes | Replace the pointer with other pictures | No: an "inverted" theme is a fixed picture. Mousecape's last release is from 2020, with open issues about macOS 26 |
+| Cursor highlighters | Draw a ring or spotlight around the pointer | No: the pointer itself is unchanged |
+| **InvertedCursor** | Inverts every pixel under the pointer, for every pointer shape | Yes |
+
 ## FAQ
+
+### How do I get the Windows inverted mouse pointer on a Mac?
+macOS has no such setting: **System Settings → Accessibility → Display → Pointer** offers a size
+and two fixed colors. InvertedCursor adds it: install it and the pointer takes the opposite color
+of whatever is behind it, like "Inverted" in the Windows mouse pointer settings.
+
+### Does it work with the I-beam text cursor on dark backgrounds?
+Yes. Every pointer shape is inverted, so the I-beam is light on a dark editor or terminal and dark
+on a white page.
 
 ### Does it use private APIs?
 Yes, both parts: `CABackdropLayer` / `CAFilter` (QuartzCore) and the cursor functions of SkyLight.
