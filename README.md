@@ -46,8 +46,9 @@ it. InvertedCursor brings that to the Mac, for every pointer shape (arrow, I-bea
 
 Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build is untested.
 
-1. Download `InvertedCursor-<version>.dmg` from [Releases](../../releases/latest), open it and
-   drag `InvertedCursor.app` to `Applications`.
+1. Download [InvertedCursor.dmg](https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg)
+   (always the latest [release](../../releases/latest)), open it and drag `InvertedCursor.app` to
+   `Applications`.
 2. Open it. InvertedCursor is not notarized by Apple, so macOS blocks the first launch. Go to
    **System Settings → Privacy & Security**, scroll to the bottom (**Security**) and click
    **Open Anyway**. The button is there for about an hour after the blocked launch. Or, in Terminal:

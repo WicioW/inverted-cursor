@@ -105,4 +105,22 @@ do {
     }
     CGImageDestinationFinalize(gif)
 }
-print("Wrote \(outDir)/hero.png, modes.png, demo.gif")
+// social.png: the picture shown when the repo or the site is linked (GitHub: Settings → Social
+// preview; the site's og:image). 1280 × 640: a color field with arrows, the name on a dark band.
+do {
+    let w = 1280, h = 640, field = 430
+    let base = picture(w: w, h: h, arrows: (0..<2).flatMap { r in (0..<6).map { c in (x: 70 + c * 205, y: 8 + r * 205) } }, scale: 7,
+                       background: { x, y in y < field ? hsl(Double(x) / Double(w), 0.75, 0.86 - 0.72 * Double(y) / Double(field)) : (0.07, 0.07, 0.08) },
+                       mode: { _ in modes[1].1 })
+    let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(base, in: CGRect(x: 0, y: 0, width: w, height: h))
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+    for (text, size, weight, gray, y) in [("InvertedCursor", 64.0, NSFont.Weight.semibold, 1.0, 96.0),
+                                          ("The Windows inverted mouse pointer, on macOS", 34.0, NSFont.Weight.regular, 0.7, 40.0)] {
+        (text as NSString).draw(at: NSPoint(x: 64, y: y), withAttributes: [
+            .font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: NSColor(white: gray, alpha: 1)])
+    }
+    try! NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(outDir)/social.png"))
+}
+print("Wrote \(outDir)/hero.png, modes.png, demo.gif, social.png")

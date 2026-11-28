@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inverted mouse cursor for Mac, like Windows | InvertedCursor</title>
+<meta name="description" content="Free macOS menu bar app that inverts the mouse pointer against whatever is under it, pixel by pixel, like the Windows inverted cursor. macOS 14 or later.">
+<link rel="canonical" href="https://wiciow.github.io/inverted-cursor/">
+<link rel="icon" type="image/png" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="InvertedCursor: the Windows inverted mouse pointer, on your Mac">
+<meta property="og:description" content="Every pixel of the pointer takes the opposite color of what is under it, so you can see it on any background. Free for macOS 14 or later.">
+<meta property="og:url" content="https://wiciow.github.io/inverted-cursor/">
+<meta property="og:image" content="https://wiciow.github.io/inverted-cursor/readme/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"InvertedCursor","operatingSystem":"macOS 14 or later",
+ "applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "description":"Menu bar app that gives macOS the Windows inverted mouse pointer: every pixel of the pointer takes the opposite color of what is under it.",
+ "downloadUrl":"https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg","url":"https://wiciow.github.io/inverted-cursor/"}
+</script>
+<style>
+/* Spacing: 2 4 8 12 16 24 32 40 48 64 80 96. Type: Tailwind's scale. One curve for all motion. */
+:root {
+  --bg: #000000; --surface: #181818; --raised: #1F1F1F; --line: #313131;
+  --text: #FFFFFF; --muted: #9B9B9B; --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--text); font-family: "Geist", system-ui, sans-serif; font-size: 16px; line-height: 24px; -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; height: auto; display: block; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 4px; border-radius: 4px; }
+h1, h2, h3 { text-wrap: balance; font-weight: 600; }
+p, li, td { text-wrap: pretty; }
+
+.heading-1 { font-size: 60px; line-height: 60px; }
+.heading-3 { font-size: 36px; line-height: 40px; }
+.heading-6 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.title-2 { font-size: 18px; line-height: 28px; font-weight: 500; }
+.body-3 { font-size: 16px; line-height: 24px; font-weight: 400; }
+.caption-2 { font-size: 14px; line-height: 20px; font-weight: 400; }
+.muted { color: var(--muted); }
+
+.skip { position: absolute; left: 16px; top: -64px; background: var(--raised); padding: 8px 12px; border-radius: 8px; z-index: 20; }
+.skip:focus { top: 16px; }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding-inline: 24px; }
+section { padding-block: 96px; }
+.center { text-align: center; }
+.lead { max-width: 680px; margin: 16px auto 0; color: var(--muted); }
+
+nav { position: fixed; top: 16px; left: 0; right: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 10; display: flex; align-items: center; gap: 24px;
+  padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 16px;
+  background: rgba(24, 24, 24, 0.7); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); white-space: nowrap; }
+nav > * { flex-shrink: 0; }
+nav .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; }
+nav .brand img { width: 24px; height: 24px; }
+nav .links { display: flex; gap: 24px; }
+nav .links a { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color 300ms var(--ease); }
+nav .links a:hover { color: var(--text); }
+
+.btn { display: inline-block; background: #FFFFFF; color: #000000; text-decoration: none; font-weight: 600; border-radius: 8px;
+  padding: 8px 12px; transition: transform 500ms var(--ease), opacity 300ms var(--ease); }
+.btn:hover { opacity: 0.85; }
+.btn:active { transform: scale(0.98); }
+.btn-sm { font-size: 14px; line-height: 20px; }
+.btn-lg { font-size: 18px; line-height: 28px; padding: 12px 24px; border-radius: 12px; }
+
+.hero { padding-block: 160px 64px; text-align: center; }
+.hero h1 { max-width: 680px; margin: 0 auto; background: linear-gradient(90deg, #FFFFFF, #9B9B9B); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 4px; }
+.hero .cta { margin-top: 32px; }
+.hero .proof { margin-top: 16px; }
+.shot { margin-top: 64px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+
+.tagline { padding-block: 96px; }
+.tagline p { max-width: 680px; margin: 0 auto; font-weight: 600; }
+.tagline span { opacity: 0.3; transition: opacity 500ms var(--ease); }
+.tagline span.on { opacity: 1; }
+
+/* Live demo: a white arrow blended with "difference" is the pure invert of what is under it. */
+.stage { position: relative; margin-top: 48px; height: 320px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; cursor: none;
+  display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: 1fr 1fr; }
+.stage i { display: block; }
+.stage svg { position: absolute; left: 0; top: 0; width: 44px; height: 68px; pointer-events: none; mix-blend-mode: difference; transform: translate(120px, 90px); }
+.stage-gif { display: none; margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; }
+@media (hover: none), (max-width: 760px) { .stage { display: none; } .stage-gif { display: block; } }
+
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 48px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.card p { margin-top: 8px; color: var(--muted); }
+.steps { grid-template-columns: repeat(3, 1fr); }
+.steps .n { color: var(--muted); font-size: 14px; line-height: 20px; font-weight: 500; }
+.steps h3 { margin-top: 8px; }
+
+.table { margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 640px; }
+th, td { text-align: left; padding: 16px 24px; vertical-align: top; }
+th { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--muted); background: var(--surface); }
+tr + tr td { box-shadow: inset 0 1px 0 var(--line); }
+tr.us td { background: var(--raised); font-weight: 500; }
+
+.faq { max-width: 680px; margin: 48px auto 0; display: grid; gap: 12px; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 24px; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details p { margin-top: 12px; color: var(--muted); }
+code { font-family: ui-monospace, "SF Mono", monospace; font-size: 14px; }
+
+footer { padding-block: 48px 64px; }
+footer .row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+footer a { color: var(--muted); text-decoration: none; transition: color 300ms var(--ease); }
+footer a:hover { color: var(--text); }
+footer p { margin-top: 24px; text-align: center; }
+
+.reveal { opacity: 0; transform: translateY(32px); transition: opacity 700ms var(--ease), transform 700ms var(--ease); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { transform: none; transition: opacity 300ms var(--ease); }
+  .tagline span { opacity: 1; transition: none; }
+}
+@media (max-width: 760px) {
+  .heading-1 { font-size: 36px; line-height: 40px; }
+  .heading-3 { font-size: 30px; line-height: 36px; }
+  section, .tagline { padding-block: 64px; }
+  .hero { padding-block: 128px 48px; }
+  nav .links { display: none; }
+  .grid, .steps { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav aria-label="Main">
+  <a class="brand" href="#top" aria-current="page"><img src="icon.png" alt="" width="24" height="24">InvertedCursor</a>
+  <div class="links">
+    <a href="#try">Try it</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/WicioW/inverted-cursor">GitHub</a>
+  </div>
+  <a class="btn btn-sm" href="https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg">Download</a>
+</nav>
+
+<main id="main">
+<header class="hero wrap" id="top">
+  <h1 class="heading-1">The Windows inverted mouse pointer, on your Mac</h1>
+  <p class="lead body-3">InvertedCursor gives every pixel of the pointer the opposite color of what is under it. You can see it on white, on black and on everything between. A free menu bar app for macOS 14 or later.</p>
+  <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg">Download for Mac</a></div>
+  <p class="proof caption-2 muted">Free. Source on GitHub. No screen recording permission.</p>
+  <img class="shot" src="readme/hero.png" width="1600" height="600" alt="Inverted mouse cursor on macOS: the arrow pointer over a field of colors, black on light colors, the opposite color on saturated ones, white on dark ones">
+</header>
+
+<section class="tagline wrap center" aria-label="Why">
+  <p class="heading-3" id="tagline">A pointer with one fixed color always disappears somewhere. This one takes its color from the screen.</p>
+</section>
+
+<section class="wrap reveal" id="try">
+  <div class="center">
+    <h2 class="heading-3">Move your mouse over the colors</h2>
+    <p class="lead body-3">This box runs the plain Windows formula in your browser. The app does the same for the real pointer, everywhere on your Mac, and adds modes that stay visible on grey.</p>
+  </div>
+  <div class="stage" id="stage" aria-hidden="true">
+    <i style="background:#FFFFFF"></i><i style="background:#F2A33C"></i><i style="background:#8CD0F2"></i><i style="background:#808080"></i><i style="background:#E83A3A"></i><i style="background:#22C322"></i><i style="background:#1A56E6"></i><i style="background:#000000"></i>
+    <i style="background:#000000"></i><i style="background:#1A56E6"></i><i style="background:#22C322"></i><i style="background:#E83A3A"></i><i style="background:#808080"></i><i style="background:#8CD0F2"></i><i style="background:#F2A33C"></i><i style="background:#FFFFFF"></i>
+    <svg id="arrow" viewBox="0 0 13 20"><path fill="#FFFFFF" d="M0 0v17l4.5-4 3 7 2.5-1-3-6.8 6-.2z"/></svg>
+  </div>
+  <img class="stage-gif" src="readme/demo.gif" width="800" height="240" alt="The arrow moving across blocks of color, changing color pixel by pixel as it crosses each border">
+</section>
+
+<section class="wrap reveal">
+  <div class="center"><h2 class="heading-3">Why it stays visible</h2></div>
+  <div class="grid">
+    <div class="card"><h3 class="heading-6">Per pixel, not per pointer</h3><p>Half over white and half over black, the pointer is half black and half white. It never picks one color for the whole shape.</p></div>
+    <div class="card"><h3 class="heading-6">Visible on grey too</h3><p>Plain inversion turns mid grey into mid grey, so the Windows pointer fades there. The default mode pushes every color to the far end instead.</p></div>
+    <div class="card"><h3 class="heading-6">Every pointer shape</h3><p>The arrow, the text cursor, the hand over links and the resize arrows are all inverted. A light text cursor on a dark terminal, a dark one on a white page.</p></div>
+    <div class="card"><h3 class="heading-6">The app never sees your screen</h3><p>macOS itself draws the inverted copy. That is why there is no screen recording prompt and no permission to grant.</p></div>
+  </div>
+</section>
+
+<section class="wrap reveal" id="install">
+  <div class="center">
+    <h2 class="heading-3">Running in three steps</h2>
+    <p class="lead body-3">InvertedCursor is not notarized by Apple, because that needs a paid developer membership and the app is free. So macOS asks you once.</p>
+  </div>
+  <div class="grid steps">
+    <div class="card"><div class="n">Step 1</div><h3 class="heading-6">Download and drag</h3><p>Open the disk image and drag InvertedCursor to Applications.</p></div>
+    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Allow the first launch</h3><p>Open the app, click Done, then go to System Settings, Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p></div>
+    <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Pick a mode</h3><p>The mouse icon in the menu bar holds four modes, Start at Login and Quit. Quit brings the normal pointer back at once.</p></div>
+  </div>
+  <img class="shot" src="readme/modes.png" width="1600" height="936" alt="Three modes over a grey ramp and a hue sweep: pure invert fades out on mid grey, threshold invert and black and white stay visible">
+</section>
+
+<section class="wrap reveal">
+  <div class="center"><h2 class="heading-3">Compared with other tools</h2></div>
+  <div class="table">
+    <table>
+      <tr><th>Tool</th><th>What it does</th><th>Inverts what is under the pointer</th></tr>
+      <tr><td>macOS pointer settings</td><td>Size, one outline color, one fill color</td><td>No. The colors are fixed</td></tr>
+      <tr><td>macOS Invert Colors</td><td>Inverts the whole screen</td><td>No. Everything changes, not the pointer</td></tr>
+      <tr><td>Mousecape and cursor themes</td><td>Replace the pointer with other pictures</td><td>No. An inverted theme is a fixed picture</td></tr>
+      <tr><td>Cursor highlighters</td><td>Draw a ring or a spotlight around the pointer</td><td>No. The pointer itself is unchanged</td></tr>
+      <tr class="us"><td>InvertedCursor</td><td>Inverts every pixel under the pointer, for every shape</td><td>Yes</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="wrap reveal" id="faq">
+  <div class="center"><h2 class="heading-3">Questions</h2></div>
+  <div class="faq">
+    <details><summary class="title-2">How do I get the Windows inverted mouse pointer on a Mac?</summary><p>macOS has no such setting. System Settings, Accessibility, Display, Pointer offers a size and two fixed colors. InvertedCursor adds it: install the app and the pointer takes the opposite color of whatever is behind it.</p></details>
+    <details><summary class="title-2">My mouse pointer is hard to see on a Mac. Does this help?</summary><p>Yes, that is what it is for. A white pointer vanishes on a white page and a black text cursor vanishes in dark mode. An inverted pointer contrasts with both. It also works together with the larger pointer size from Accessibility settings.</p></details>
+    <details><summary class="title-2">Does it record my screen?</summary><p>No. The app never receives pixels. It asks macOS to draw a filtered copy of what is behind one small layer, so macOS asks for no permission.</p></details>
+    <details><summary class="title-2">Does it send anything over the network?</summary><p>Once a day it asks GitHub whether a newer release exists. Nothing else. An update installs only when you click Install Update in the menu.</p></details>
+    <details><summary class="title-2">Is it safe to open an app that is not notarized?</summary><p>You can check: the whole app is one Swift file, public on GitHub, and you can build it yourself with one command. It uses private macOS interfaces, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
+    <details><summary class="title-2">The pointer is stuck invisible. What now?</summary><p>Quit the app from its menu, or run <code>pkill InvertedCursor</code> in Terminal. If the app crashes, a second small process puts the pointer back. Logging out and in also resets every cursor.</p></details>
+    <details><summary class="title-2">What does it cost?</summary><p>Nothing. The source is available under the PolyForm Noncommercial license: free to use, read and change for any noncommercial purpose. It is not open source in the OSI sense.</p></details>
+  </div>
+</section>
+
+<section class="wrap center reveal">
+  <h2 class="heading-3">Stop losing your pointer</h2>
+  <p class="lead body-3">Free, and gone the moment you choose Quit.</p>
+  <div class="cta" style="margin-top:32px"><a class="btn btn-lg" href="https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg">Download for Mac</a></div>
+</section>
+</main>
+
+<footer class="wrap caption-2">
+  <div class="row">
+    <a href="https://github.com/WicioW/inverted-cursor">Source on GitHub</a>
+    <a href="https://github.com/WicioW/inverted-cursor/releases">All releases</a>
+    <a href="https://github.com/WicioW/inverted-cursor/blob/main/LICENSE">License</a>
+    <a href="#faq">Privacy</a>
+    <a href="https://ko-fi.com/wiciow">Support on Ko-fi</a>
+  </div>
+  <p class="muted">Made by WicioW. Windows and macOS are trademarks of their owners.</p>
+</footer>
+
+<script>
+// Scroll reveals: once per section.
+const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach(el => seen.observe(el));
+
+// Tagline: one span per word, lit as it crosses a line 70% down the viewport.
+const tag = document.getElementById('tagline');
+tag.innerHTML = tag.textContent.trim().split(/\s+/).map(w => `<span>${w}</span>`).join(' ');
+const words = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); words.unobserve(e.target); } }), { rootMargin: '0px 0px -30% 0px' });
+tag.querySelectorAll('span').forEach(s => words.observe(s));
+
+// Demo: the arrow's tip follows the mouse inside the stage.
+const stage = document.getElementById('stage'), arrow = document.getElementById('arrow');
+stage.addEventListener('mousemove', e => {
+  const r = stage.getBoundingClientRect();
+  arrow.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`;
+});
+</script>
+</body>
+</html>

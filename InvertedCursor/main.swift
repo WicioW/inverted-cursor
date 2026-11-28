@@ -537,6 +537,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func buildMenu() {
         status.button?.image = Self.menuBarIcon
+        status.button?.setAccessibilityLabel("InvertedCursor")   // VoiceOver: the icon alone has no name
+        status.button?.toolTip = "InvertedCursor"
         let menu = NSMenu()
         func item(_ title: String, _ sel: Selector, on: Bool, tag: Int = 0) {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
