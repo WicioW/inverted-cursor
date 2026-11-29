@@ -353,6 +353,37 @@ final class Hider {
     }
 }
 
+/// Mission Control, the screenshot tools and the lock screen are drawn in window server spaces
+/// above every normal window, whatever its level: an overlay left in the user's space disappears
+/// under them while the real cursor is still transparent. This moves the overlay windows into a
+/// space of our own above those (private SkyLight API; without it they stay where they are).
+/// IC_SPACE=n sets the space's level (0 = leave the windows in the user's space).
+enum TopSpace {
+    private typealias ConnFn = @convention(c) () -> Int32
+    private typealias CreateFn = @convention(c) (Int32, Int32, Int32) -> Int
+    private typealias LevelFn = @convention(c) (Int32, Int, Int32) -> Int32
+    private typealias ShowFn = @convention(c) (Int32, CFArray) -> Int32
+    private typealias AddFn = @convention(c) (Int32, Int, CFArray, Int32) -> Int32
+
+    private static let level = ProcessInfo.processInfo.environment["IC_SPACE"].flatMap(Int32.init) ?? 400
+    private static let made: (conn: Int32, space: Int, add: AddFn)? = {
+        guard level > 0, let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW) else { return nil }
+        func load<T>(_ n: String, _: T.Type) -> T? { dlsym(h, n).map { unsafeBitCast($0, to: T.self) } }
+        guard let conn = load("SLSMainConnectionID", ConnFn.self), let create = load("SLSSpaceCreate", CreateFn.self),
+              let setLevel = load("SLSSpaceSetAbsoluteLevel", LevelFn.self), let show = load("SLSShowSpaces", ShowFn.self),
+              let add = load("SLSSpaceAddWindowsAndRemoveFromSpaces", AddFn.self) else { return nil }
+        let c = conn(), space = create(c, 1, 0)
+        _ = setLevel(c, space, level)
+        _ = show(c, [space] as CFArray)
+        return (c, space, add)
+    }()
+
+    static func hold(_ windows: [NSWindow]) {
+        guard let made, !windows.isEmpty else { return }
+        _ = made.add(made.conn, made.space, windows.map(\.windowNumber) as CFArray, 7)   // 7: out of every other space
+    }
+}
+
 // MARK: - App
 
 final class App: NSObject, NSApplicationDelegate {
@@ -484,6 +515,7 @@ final class App: NSObject, NSApplicationDelegate {
         if windows.isEmpty { print("CABackdropLayer unavailable: nothing to draw") }
         configureAll()
         windows.forEach { $0.orderFrontRegardless() }
+        TopSpace.hold(windows)
         lastMouse = nil
         link?.invalidate()
         link = NSScreen.screens.first?.displayLink(target: self, selector: #selector(tick))
