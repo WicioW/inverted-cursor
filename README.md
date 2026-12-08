@@ -61,6 +61,8 @@ The menu bar icon's menu has **Start at Login**, and remembers the mode you pick
 app asks GitHub whether a newer release exists and, if so, shows **Install Update** at the top of
 the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
 nothing installs without that click. macOS does not block an update: only the first launch.
+**Check for Updates…** asks at once. On the first launch a short guide opens under the icon; you can
+skip it, and open it again with **How to Use InvertedCursor…**.
 
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 

@@ -406,6 +406,11 @@ final class App: NSObject, NSApplicationDelegate {
     /// the real cursor when running with IC_NOHIDE=1).
     private let debugOffset = ProcessInfo.processInfo.environment["IC_OFFSET"].flatMap(Double.init) ?? 0
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private lazy var guide = Guide(app: self)
+    fileprivate var statusButton: NSView? { status.button }
+    fileprivate var menu: NSMenu? { status.menu }
+    /// Returns when the menu closes.
+    fileprivate func openMenu() { status.button?.performClick(nil) }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         if let s = Shape.of(NSCursor.currentSystem ?? .arrow) { shape = s }
@@ -419,21 +424,49 @@ final class App: NSObject, NSApplicationDelegate {
         buildMenu()
         checkForUpdate()
         Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.checkForUpdate() }
+        // The guide: once, ever (Skip counts too). A saved mode means an update, not a first
+        // launch: the menu has the guide. IC_GUIDE=n shows it anyway, from step n (self-checks).
+        let d = UserDefaults.standard, env = ProcessInfo.processInfo.environment
+        let first = !d.bool(forKey: Guide.shownKey) && d.object(forKey: "filter") == nil && env["IC_SECONDS"] == nil
+        d.set(true, forKey: Guide.shownKey)
+        if first || env["IC_GUIDE"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.guide.start(at: max(1, env["IC_GUIDE"].flatMap(Int.init) ?? 1) - 1)
+            }
+        }
     }
 
     /// Asks GitHub for the latest release and offers it in the menu when it is newer.
+    /// `manual` (the menu's Check for Updates) also says what it found.
     /// IC_UPDATE=1 installs it at once (unattended self-checks).
-    private func checkForUpdate() {
+    private func checkForUpdate(manual: Bool = false) {
         guard let current = Self.version,
               let url = URL(string: "https://api.github.com/repos/WicioW/inverted-cursor/releases/latest") else { return }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = json["tag_name"] as? String else { return }
-            let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            guard latest.compare(current, options: .numeric) == .orderedDescending else { return }
+            let tag = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["tag_name"] as? String
+            let latest = tag.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }   // nil: no answer
+            let newer = latest.map { $0.compare(current, options: .numeric) == .orderedDescending } ?? false
             DispatchQueue.main.async {
-                self?.newVersion = latest; self?.buildMenu()
-                if ProcessInfo.processInfo.environment["IC_UPDATE"] != nil { self?.installUpdate() }
+                guard let self else { return }
+                if newer { self.newVersion = latest; self.buildMenu() }
+                if newer, ProcessInfo.processInfo.environment["IC_UPDATE"] != nil { return self.installUpdate() }
+                guard manual else { return }
+                let alert = NSAlert()
+                if newer, let latest {
+                    alert.messageText = "InvertedCursor \(latest) is available"
+                    alert.informativeText = "You have \(current)."
+                    alert.addButton(withTitle: "Install Update")
+                    alert.addButton(withTitle: "Later")
+                } else if latest != nil {
+                    alert.messageText = "InvertedCursor is up to date"
+                    alert.informativeText = "\(current) is the latest version."
+                } else {
+                    alert.alertStyle = .warning
+                    alert.messageText = "Could not check for updates"
+                    alert.informativeText = "GitHub did not answer. Check your connection and try again."
+                }
+                NSApp.activate(ignoringOtherApps: true)   // no Dock icon: the alert would open behind
+                if alert.runModal() == .alertFirstButtonReturn, newer { self.installUpdate() }
             }
         }.resume()
     }
@@ -592,6 +625,9 @@ final class App: NSObject, NSApplicationDelegate {
             item("Start at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
             menu.addItem(.separator())
         }
+        item("How to Use InvertedCursor…", #selector(showGuide), on: false)
+        if Self.version != nil, !updating { item("Check for Updates…", #selector(checkNow), on: false) }
+        menu.addItem(.separator())
         item("Support on Ko-fi…", #selector(openSupport), on: false)
         // A menu draws a symbol in the text color whatever its configuration: paint a copy instead.
         if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil) {
@@ -613,11 +649,13 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleHide() { setHidden(!(hider?.isHidden ?? false)); buildMenu() }
-    @objc private func pickFilter(_ sender: NSMenuItem) {
+    @objc fileprivate func pickFilter(_ sender: NSMenuItem) {
         filterMode = FilterMode.allCases[sender.tag]; configureAll(); buildMenu()
         UserDefaults.standard.set("\(filterMode)", forKey: "filter")
     }
-    @objc private func toggleLogin() {
+    @objc fileprivate func showGuide() { guide.start() }
+    @objc private func checkNow() { checkForUpdate(manual: true) }
+    @objc fileprivate func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
@@ -627,6 +665,218 @@ final class App: NSObject, NSApplicationDelegate {
     @objc private func openReleases() { NSWorkspace.shared.open(URL(string: Self.releases)!) }
     @objc private func openSupport() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/wiciow")!) }  // also README, .github/FUNDING.yml
     @objc func quit() { NSApp.terminate(nil) }
+}
+
+// MARK: - Guide
+
+/// How to use the app. The first step hangs from the menu bar icon; the others open the icon's
+/// menu and point an arrow at the item they describe. Skip on every step. Shown once on the
+/// first launch and again from the menu.
+final class Guide: NSObject {
+    static let shownKey = "guideShown"
+    /// `item`: the action of the menu item the step points at; nil for the icon itself.
+    private static let all: [(title: String, text: String, item: Selector?)] = [
+        ("Your pointer is inverted",
+         "Move it around, over this bubble too. Every pixel of the pointer takes the opposite color of what is under it, so you can see it on any background.", nil),
+        ("Pick a look",
+         "Four looks for the pointer. Click one now to try it, or change it here at any time.", #selector(App.pickFilter)),
+        ("Start at Login",
+         "Turn this on and the inverted pointer is there after every restart.", #selector(App.toggleLogin)),
+        ("This guide",
+         "Opens again from here. Check for Updates… below it looks for a new version now.", #selector(App.showGuide)),
+        ("Quit",
+         "Brings the normal pointer back at once.", #selector(App.quit)),
+    ]
+    private unowned let app: App
+    private let popover = NSPopover()
+    private let bubble = Bubble()
+    private var steps = Guide.all
+    private var index = 0
+    private var run = 0          // one per popover or menu session: a timer left from an earlier one does nothing
+    private var inMenu = false   // the menu is open for the guide
+    private var closing = false  // the guide closes the menu itself: not the user's Skip
+    private var menuFrame = NSRect.zero
+
+    // Skip, Back and Next of the menu steps: the menu's last row. A click outside an open menu
+    // closes it, a click in an item's own view does not, so the menu stays open from step to step.
+    private let navLine = NSMenuItem.separator(), navItem = NSMenuItem()
+    private let navCount = NSTextField(labelWithString: "")
+    private lazy var navSkip = button("Skip", #selector(finish))
+    private lazy var navBack = button("Back", #selector(goBack))
+    private lazy var navNext = button("Next", #selector(goNext))
+
+    init(app: App) {
+        self.app = app
+        super.init()
+        popover.behavior = .applicationDefined   // stays while the user tries what it describes
+        navCount.font = .systemFont(ofSize: NSFont.smallSystemFontSize); navCount.textColor = .secondaryLabelColor
+        let row = NSStackView(views: [navCount, NSView(), navSkip, navBack, navNext])   // the empty view pushes the buttons right
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 10)
+        row.frame = NSRect(x: 0, y: 0, width: 300, height: 36)
+        row.autoresizingMask = .width   // the menu's width
+        navItem.view = row
+    }
+
+    private func button(_ title: String, _ action: Selector) -> NSButton {
+        let b = NSButton(title: title, target: self, action: action)
+        b.controlSize = .small; b.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        return b
+    }
+
+    func start(at first: Int = 0) {
+        steps = Self.all.filter { step in step.item == nil || app.menu?.items.contains { $0.action == step.item } == true }
+        index = min(first, steps.count - 1); present()
+    }
+
+    /// Timers run while a menu tracks the mouse; the main dispatch queue does not.
+    private func later(_ seconds: TimeInterval, _ work: @escaping () -> Void) {
+        RunLoop.main.add(Timer(timeInterval: seconds, repeats: false) { _ in work() }, forMode: .common)
+    }
+
+    /// Count, title and text of the step; `buttons` go below them (the popover's own).
+    private func card(_ buttons: NSView? = nil) -> NSStackView {
+        let step = steps[index]
+        let count = NSTextField(labelWithString: "\(index + 1) of \(steps.count)")
+        count.font = .systemFont(ofSize: NSFont.smallSystemFontSize); count.textColor = .secondaryLabelColor
+        let title = NSTextField(labelWithString: step.title)
+        title.font = .boldSystemFont(ofSize: 15)
+        let text = NSTextField(wrappingLabelWithString: step.text)
+        let stack = NSStackView(views: [count, title, text] + (buttons.map { [$0] } ?? []))
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        stack.setCustomSpacing(2, after: count)
+        stack.setCustomSpacing(16, after: text)
+        let width: CGFloat = buttons == nil ? 250 : 300
+        text.preferredMaxLayoutWidth = width
+        stack.widthAnchor.constraint(equalToConstant: width + 32).isActive = true   // the text + the insets
+        buttons?.widthAnchor.constraint(equalToConstant: width).isActive = true
+        return stack
+    }
+
+    private func present() {
+        guard steps.indices.contains(index) else { return finish() }
+        let last = index == steps.count - 1
+        guard steps[index].item == nil else {
+            popover.close()
+            navCount.stringValue = "Guide · \(index + 1) of \(steps.count)"
+            navSkip.isHidden = last; navBack.isHidden = index == 0; navNext.title = last ? "Done" : "Next"
+            return inMenu ? point(tries: 2) : openMenu()
+        }
+        run += 1
+        let token = run, wait = inMenu ? 0.25 : 0   // the menu's closing animation
+        closeMenu()
+        later(wait) { [self] in
+            guard token == run, let anchor = app.statusButton else { return }
+            let skip = NSButton(title: "Skip", target: self, action: #selector(finish))
+            skip.keyEquivalent = "\u{1b}"; skip.isHidden = last
+            let back = NSButton(title: "Back", target: self, action: #selector(goBack))
+            back.isHidden = index == 0
+            let next = NSButton(title: last ? "Done" : "Next", target: self, action: #selector(goNext))
+            next.keyEquivalent = "\r"
+            let stack = card(NSStackView(views: [skip, NSView(), back, next]))   // the empty view pushes the pair right
+            let controller = NSViewController()
+            controller.view = stack
+            popover.contentViewController = controller
+            popover.contentSize = stack.fittingSize
+            NSApp.activate(ignoringOtherApps: true)   // no Dock icon: without this the bubble takes no keys
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        }
+    }
+
+    /// Opens the icon's menu with the guide's row in it, for all the menu steps in a row.
+    /// The app must not be activated here: that closes the menu at once.
+    private func openMenu() {
+        run += 1
+        let token = run
+        later(0) { [self] in
+            guard token == run, let menu = app.menu else { return }
+            menu.addItem(navLine); menu.addItem(navItem)
+            inMenu = true; closing = false
+            point(tries: 20)
+            app.openMenu()   // returns when the menu closes
+            inMenu = false
+            bubble.orderOut(nil)
+            for item in [navLine, navItem] { item.menu?.removeItem(item) }
+            let picked = menuFrame.contains(NSEvent.mouseLocation)   // an item of the menu: the step is done
+            guard token == run, !closing else { return }
+            later(0.05) { [self] in   // after the chosen item's action: How to Use… starts the guide again
+                guard token == run else { return }
+                if picked { index += 1; present() } else { finish() }   // away from the menu, or Esc: Skip
+            }
+        }
+    }
+
+    private func closeMenu() {
+        guard inMenu else { return }
+        closing = true
+        app.menu?.cancelTracking()
+    }
+
+    /// Puts the bubble beside the step's menu item. The menu lays out after it opens: wait
+    /// until the item has a place on screen.
+    private func point(tries: Int) {
+        let token = run
+        later(0.05) { [self] in
+            guard token == run, inMenu, let items = app.menu?.items, let action = steps[index].item else { return }
+            let frames = items.map { $0.accessibilityFrame() }.filter { $0.width > 0 }
+            if let item = items.first(where: { $0.action == action })?.accessibilityFrame(), item.width > 0, let first = frames.first {
+                menuFrame = frames.reduce(first) { $0.union($1) }
+                bubble.show(card(), item: item, menu: menuFrame)
+            } else if tries > 0 {
+                point(tries: tries - 1)
+            }
+        }
+    }
+
+    @objc private func goBack() { index -= 1; present() }
+    @objc private func goNext() { index += 1; present() }
+    @objc private func finish() { run += 1; closeMenu(); popover.close(); bubble.orderOut(nil) }
+}
+
+/// The guide's bubble beside the open menu, its tail on the described item. A window above the
+/// menu: a popover needs a view to hang from, and a menu item has none.
+final class Bubble: NSPanel {
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false; backgroundColor = .clear; hasShadow = true
+        ignoresMouseEvents = true   // nothing to click in it: a click on it is a click away from the menu
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
+    }
+
+    func show(_ stack: NSView, item: NSRect, menu: NSRect) {
+        let tail: CGFloat = 10, size = stack.fittingSize, width = size.width + tail
+        let screen = NSScreen.screens.first { $0.frame.intersects(menu) }?.visibleFrame ?? menu
+        let onLeft = menu.minX - 6 - width >= screen.minX   // room left of the menu; else right
+        let y = max(screen.minY, min(item.midY + 34, screen.maxY) - size.height)
+        let shape = Backing(tailOnRight: onLeft, tailY: min(max(item.midY - y, 22), size.height - 22))
+        stack.frame = NSRect(x: onLeft ? 0 : tail, y: 0, width: size.width, height: size.height)
+        shape.addSubview(stack)
+        contentView = shape
+        setFrame(NSRect(x: onLeft ? menu.minX - 6 - width : menu.maxX + 6, y: y, width: width, height: size.height), display: true)
+        orderFrontRegardless()
+        invalidateShadow()
+    }
+
+    private final class Backing: NSView {
+        private let tailOnRight: Bool, tailY: CGFloat
+        init(tailOnRight: Bool, tailY: CGFloat) {
+            self.tailOnRight = tailOnRight; self.tailY = tailY
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+        override func draw(_ dirty: NSRect) {
+            let tail: CGFloat = 10
+            let body = NSRect(x: tailOnRight ? 0 : tail, y: 0, width: bounds.width - tail, height: bounds.height)
+            let path = NSBezierPath(roundedRect: body, xRadius: 12, yRadius: 12)
+            let x = tailOnRight ? body.maxX : body.minX
+            path.move(to: NSPoint(x: x, y: tailY - 9))
+            path.line(to: NSPoint(x: tailOnRight ? bounds.maxX : 0, y: tailY))
+            path.line(to: NSPoint(x: x, y: tailY + 9))
+            path.close()
+            NSColor.windowBackgroundColor.setFill()
+            path.fill()
+        }
+    }
 }
 
 // One copy per user: the cursor swap is shared by the whole session, so a second copy would take
