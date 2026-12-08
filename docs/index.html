@@ -76,6 +76,11 @@ nav .links a:hover { color: var(--text); }
 .hero h1 { max-width: 680px; margin: 0 auto; background: linear-gradient(90deg, #FFFFFF, #9B9B9B); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 4px; }
 .hero .cta { margin-top: 32px; }
 .hero .proof { margin-top: 16px; }
+.hint { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 64px; font-weight: 600; }
+.hint svg { animation: nudge 1600ms var(--ease) infinite; }
+@keyframes nudge { 50% { transform: translateY(6px); } }
+.hint + .stage { margin-top: 16px; scroll-margin-top: 96px; }
+.note { max-width: 680px; margin: 24px auto 0; }
 .shot { margin-top: 64px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 
 .tagline { padding-block: 96px; }
@@ -92,7 +97,7 @@ nav .links a:hover { color: var(--text); }
 .modes button:active { transform: scale(0.98); }
 .modes button[aria-pressed="true"] { color: #000000; background: #FFFFFF; }
 .stage-gif { display: none; margin-top: 48px; border: 1px solid var(--line); border-radius: 16px; }
-@media (hover: none), (max-width: 760px) { .stage, .modes { display: none; } .stage-gif { display: block; } }
+@media (hover: none), (max-width: 760px) { .stage, .modes, .hint { display: none; } .stage-gif { display: block; } }
 
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 48px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
@@ -127,6 +132,7 @@ footer p { margin-top: 24px; text-align: center; }
   html { scroll-behavior: auto; }
   .reveal { transform: none; transition: opacity 300ms var(--ease); }
   .tagline span { opacity: 1; transition: none; }
+  .hint svg { animation: none; }
 }
 @media (max-width: 760px) {
   .heading-1 { font-size: 36px; line-height: 40px; }
@@ -144,7 +150,7 @@ footer p { margin-top: 24px; text-align: center; }
 <nav aria-label="Main">
   <a class="brand" href="#top" aria-current="page"><img src="icon.png" alt="" width="24" height="24">InvertedCursor</a>
   <div class="links">
-    <a href="#try">Try it</a>
+    <a href="#stage">Try it</a>
     <a href="#install">Install</a>
     <a href="#faq">FAQ</a>
     <a href="https://github.com/WicioW/inverted-cursor">GitHub</a>
@@ -158,18 +164,7 @@ footer p { margin-top: 24px; text-align: center; }
   <p class="lead body-3">InvertedCursor gives every pixel of the pointer the opposite color of what is under it. You can see it on white, on black and on everything between. A free menu bar app for macOS 14 or later.</p>
   <div class="cta"><a class="btn btn-lg" href="https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg">Download for Mac</a></div>
   <p class="proof caption-2 muted">Free. Source on GitHub. No screen recording permission.</p>
-  <img class="shot" src="readme/hero.png" width="1600" height="600" alt="Inverted mouse cursor on macOS: the arrow pointer over a field of colors, black on light colors, the opposite color on saturated ones, white on dark ones">
-</header>
-
-<section class="tagline wrap center" aria-label="Why">
-  <p class="heading-3" id="tagline">A pointer with one fixed color always disappears somewhere. This one takes its color from the screen.</p>
-</section>
-
-<section class="wrap reveal" id="try">
-  <div class="center">
-    <h2 class="heading-3">Move your mouse over the colors</h2>
-    <p class="lead body-3">This box runs the app's own formulas in your browser. The app does the same for the real pointer, everywhere on your Mac.</p>
-  </div>
+  <p class="hint body-3" aria-hidden="true">Use your mouse<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v14M4 11l6 6 6-6"/></svg></p>
   <canvas class="stage" id="stage" role="img" aria-label="Blocks of color with an arrow pointer that takes the opposite color of each block it covers"></canvas>
   <div class="modes" id="modes" role="group" aria-label="Mode">
     <button type="button" data-mode="step" aria-pressed="true">Threshold Invert</button>
@@ -177,6 +172,11 @@ footer p { margin-top: 24px; text-align: center; }
     <button type="button" data-mode="invert" aria-pressed="false">Pure Invert, like Windows</button>
   </div>
   <img class="stage-gif" src="readme/demo.gif" width="800" height="240" alt="The arrow moving across blocks of color, changing color pixel by pixel as it crosses each border">
+  <p class="note caption-2 muted">This box runs the app's own formulas in your browser. The app does the same for the real pointer, everywhere on your Mac.</p>
+</header>
+
+<section class="tagline wrap center" aria-label="Why">
+  <p class="heading-3" id="tagline">A pointer with one fixed color always disappears somewhere. This one takes its color from the screen.</p>
 </section>
 
 <section class="wrap reveal">
