@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds a DMG whose window shows InvertedCursor and Applications on a background with the
-# first-launch steps (tools/dmg-background.swift):
+# install steps (tools/dmg-background.swift):
 #   tools/make-dmg.sh <InvertedCursor.app> <out.dmg> <volume name>
 # The window layout lives in the image's .DS_Store, which only Finder writes: macOS asks once
 # whether the terminal may control Finder (System Settings → Privacy & Security → Automation).

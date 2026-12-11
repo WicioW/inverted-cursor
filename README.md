@@ -50,17 +50,13 @@ Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build i
 1. Download [InvertedCursor.dmg](https://github.com/WicioW/inverted-cursor/releases/latest/download/InvertedCursor.dmg)
    (always the latest [release](../../releases/latest)), open it and drag `InvertedCursor.app` to
    `Applications`.
-2. Open it. InvertedCursor is not notarized by Apple, so macOS blocks the first launch. Go to
-   **System Settings → Privacy & Security**, scroll to the bottom (**Security**) and click
-   **Open Anyway**. The button is there for about an hour after the blocked launch. Or, in Terminal:
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/InvertedCursor.app
-   ```
+2. Open it. The app is signed and notarized by Apple (from 0.1.11 on), so macOS only asks once
+   whether to open an app downloaded from the internet: click **Open**.
 
 The menu bar icon's menu has **Start at Login**, and remembers the mode you pick. Once a day the
 app asks GitHub whether a newer release exists and, if so, shows **Install Update** at the top of
 the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
-nothing installs without that click. macOS does not block an update: only the first launch.
+nothing installs without that click.
 **Check for Updates…** asks at once. On the first launch a short guide opens under the icon; you can
 skip it, and open it again with **How to Use InvertedCursor…**.
 
@@ -126,9 +122,11 @@ go to the App Store.
 No. The app never receives pixels: it asks the window server to draw a filtered copy of what is
 behind one small layer. That is why macOS asks for no permission.
 
-### Why does macOS block the first launch?
-Notarization needs a paid Apple Developer Program membership, and InvertedCursor is free. Allow it
-once with **Open Anyway**.
+### Is it notarized?
+Yes, from 0.1.11 on: signed with a Developer ID and notarized by Apple, so macOS opens it without
+a warning. Notarization is an automated malware scan, not an App Store review. Older releases are
+not notarized: macOS blocks their first launch until you click **Open Anyway** in
+**System Settings → Privacy & Security**.
 
 ### The pointer is stuck invisible
 Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. If the app

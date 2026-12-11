@@ -1,5 +1,5 @@
 // The picture behind the DMG window (tools/make-dmg.sh): a light and a dark half with the arrow
-// across the border, inverted on each side, and how to open the app the first time (it is not
+// across the border, inverted on each side, and how to install the app (it is signed and
 // notarized). Writes background.png and background@2x.png into the folder given as argument.
 // The window is 640 × 400; icon centers must match make-dmg.sh. Coordinates here are top-left, like Finder's.
 import AppKit
@@ -60,13 +60,13 @@ func render(scale: CGFloat, to path: String) {
         (t as NSString).draw(at: NSPoint(x: 60, y: H - y - font.ascender + font.descender), withAttributes: [
             .font: font, .foregroundColor: NSColor(white: gray, alpha: 1)])
     }
-    text("First launch", 254, size: 14, weight: .semibold)
+    text("Install", 254, size: 14, weight: .semibold)
     for (n, line) in ["1.  Drag InvertedCursor to Applications and open it.",
-                      "2.  macOS says it can't verify the app: click Done.",
-                      "3.  System Settings → Privacy & Security → scroll to the bottom → Open Anyway."].enumerated() {
+                      "2.  macOS asks once about an app from the internet: click Open.",
+                      "3.  The mouse icon in the menu bar holds the modes and Quit."].enumerated() {
         text(line, 278 + CGFloat(n) * 24, size: 13)
     }
-    text("InvertedCursor isn't notarized by Apple. Its code is open: github.com/WicioW/inverted-cursor", 356, size: 11, gray: 0.6)
+    text("Signed and notarized by Apple. Source: github.com/WicioW/inverted-cursor", 356, size: 11, gray: 0.6)
 
     try! NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
 }

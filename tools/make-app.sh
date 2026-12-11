@@ -2,7 +2,8 @@
 # Builds InvertedCursor.app (universal: Apple Silicon + Intel), a menu bar app with no Dock icon.
 #   tools/make-app.sh              installs into ~/Applications and replaces the running app
 #   IC_OUT=<folder> IC_VERSION=<x.y.z> tools/make-app.sh    used by tools/release.sh
-# Ad-hoc signature: the app needs no privacy permission, so there is no grant to lose on rebuild.
+# Ad-hoc signature unless IC_SIGN names a certificate (tools/release.sh: Developer ID, Hardened
+# Runtime, timestamp). The app needs no privacy permission, so no grant is lost on rebuild.
 set -e
 cd "$(dirname "$0")/.."
 OUT="${IC_OUT:-$HOME/Applications}"
@@ -39,5 +40,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force -s - "$APP"
+# No entitlements: the private frameworks are Apple's own, which the Hardened Runtime lets load.
+codesign --force -s "${IC_SIGN:--}" ${IC_SIGN:+--options runtime --timestamp} "$APP"
 echo "Done: $APP ($VERSION, $(lipo -archs "$APP/Contents/MacOS/InvertedCursor"))"

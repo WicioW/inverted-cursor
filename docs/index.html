@@ -192,11 +192,11 @@ footer p { margin-top: 24px; text-align: center; }
 <section class="wrap reveal" id="install">
   <div class="center">
     <h2 class="heading-3">Running in three steps</h2>
-    <p class="lead body-3">InvertedCursor is not notarized by Apple, because that needs a paid developer membership and the app is free. So macOS asks you once.</p>
+    <p class="lead body-3">InvertedCursor is signed and notarized by Apple, so macOS opens it without a warning.</p>
   </div>
   <div class="grid steps">
     <div class="card"><div class="n">Step 1</div><h3 class="heading-6">Download and drag</h3><p>Open the disk image and drag InvertedCursor to Applications.</p></div>
-    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Allow the first launch</h3><p>Open the app, click Done, then go to System Settings, Privacy &amp; Security, scroll to the bottom and click Open Anyway.</p></div>
+    <div class="card"><div class="n">Step 2</div><h3 class="heading-6">Open it</h3><p>macOS asks once whether to open an app downloaded from the internet. Click Open. A short guide shows you the menu.</p></div>
     <div class="card"><div class="n">Step 3</div><h3 class="heading-6">Pick a mode</h3><p>The mouse icon in the menu bar holds four modes, Start at Login and Quit. Quit brings the normal pointer back at once.</p></div>
   </div>
   <img class="shot" src="readme/modes.png" width="1600" height="936" alt="Three modes over a grey ramp and a hue sweep: pure invert fades out on mid grey, threshold invert and black and white stay visible">
@@ -223,7 +223,7 @@ footer p { margin-top: 24px; text-align: center; }
     <details><summary class="title-2">My mouse pointer is hard to see on a Mac. Does this help?</summary><p>Yes, that is what it is for. A white pointer vanishes on a white page and a black text cursor vanishes in dark mode. An inverted pointer contrasts with both. It also works together with the larger pointer size from Accessibility settings.</p></details>
     <details><summary class="title-2">Does it record my screen?</summary><p>No. The app never receives pixels. It asks macOS to draw a filtered copy of what is behind one small layer, so macOS asks for no permission.</p></details>
     <details><summary class="title-2">Does it send anything over the network?</summary><p>Once a day it asks GitHub whether a newer release exists. Nothing else. An update installs only when you click Install Update in the menu.</p></details>
-    <details><summary class="title-2">Is it safe to open an app that is not notarized?</summary><p>You can check: the whole app is one Swift file, public on GitHub, and you can build it yourself with one command. It uses private macOS interfaces, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
+    <details><summary class="title-2">Is it safe?</summary><p>The app is signed with a Developer ID and notarized by Apple: an automated scan for malware, not an App Store review. You can also check yourself: the whole app is one Swift file, public on GitHub, and you can build it yourself with one command. It uses private macOS interfaces, so a macOS update can break it, and it cannot go to the App Store. It needs no change to System Integrity Protection.</p></details>
     <details><summary class="title-2">The pointer is stuck invisible. What now?</summary><p>Quit the app from its menu, or run <code>pkill InvertedCursor</code> in Terminal. If the app crashes, a second small process puts the pointer back. Logging out and in also resets every cursor.</p></details>
     <details><summary class="title-2">What does it cost?</summary><p>Nothing. The source is available under the PolyForm Noncommercial license: free to use, read and change for any noncommercial purpose. It is not open source in the OSI sense.</p></details>
   </div>
