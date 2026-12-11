@@ -58,7 +58,8 @@ app asks GitHub whether a newer release exists and, if so, shows **Install Updat
 the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
 nothing installs without that click.
 **Check for Updates…** asks at once. On the first launch a short guide opens under the icon; you can
-skip it, and open it again with **How to Use InvertedCursor…**.
+skip it, and open it again with **How to Use InvertedCursor…**. While an update waits, the menu bar
+icon is blue.
 
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 
@@ -128,6 +129,16 @@ a warning. Notarization is an automated malware scan, not an App Store review. O
 not notarized: macOS blocks their first launch until you click **Open Anyway** in
 **System Settings → Privacy & Security**.
 
+### Can I use it at work?
+For noncommercial use, yes. Commercial use needs the author's permission: open an issue.
+
+### How do I uninstall it?
+Turn **Start at Login** off, choose **Quit** (the normal pointer comes back), and delete the app.
+The app keeps only its settings; to remove them too:
+```bash
+defaults delete io.github.wiciow.invertedcursor
+```
+
 ### The pointer is stuck invisible
 Quit the app from the menu, or `pkill InvertedCursor`: it restores the pointer on exit. If the app
 crashes or is force-quit, a second small process (the same binary, started as a watchdog) notices
@@ -161,6 +172,10 @@ transparent while the app runs.
 
 The backdrop-layer technique comes from [cursor-fatuus](https://github.com/vinzdef/cursor-fatuus);
 hiding the system cursor through SkyLight follows MacCursor and Cursorlight.
+
+## Contributing
+
+Found a bug or have an idea? Open an issue first, then a pull request.
 
 ## Support
 

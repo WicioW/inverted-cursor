@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
 <meta name="darkreader-lock">
 <title>Inverted mouse cursor for Mac, like Windows | InvertedCursor</title>
 <meta name="description" content="Free macOS menu bar app that inverts the mouse pointer against whatever is under it, pixel by pixel, like the Windows inverted cursor. macOS 14 or later.">
@@ -31,7 +32,8 @@
   --text: #FFFFFF; --muted: #9B9B9B; --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 * { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; }
+/* On the root too: Firefox and Zen can paint a light canvas when only body and the meta tag say dark. */
+html { color-scheme: dark; background: #000000; scroll-behavior: smooth; }
 body { background: var(--bg); color: var(--text); font-family: "Geist", system-ui, sans-serif; font-size: 16px; line-height: 24px; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; }

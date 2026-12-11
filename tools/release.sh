@@ -14,6 +14,7 @@ VERSION="$1"
 # xcrun notarytool store-credentials (the password stays in the keychain).
 SIGN="${IC_SIGN:-Developer ID Application}"
 PROFILE="${IC_NOTARY:-notary}"
+[ "$SIGN" != "-" ] || { echo "A release is not signed ad hoc: Apple does not notarize it"; exit 1; }
 
 # Sends a zip or DMG to Apple and waits. Prints Apple's log when the answer is not "Accepted".
 notarize() {

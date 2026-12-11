@@ -599,11 +599,20 @@ final class App: NSObject, NSApplicationDelegate {
         image.isTemplate = true
         return image
     }()
+    /// The same picture in blue: an update waits, seen without opening the menu. A template image
+    /// keeps no color, so this one is not a template; the blue is read at every draw (light and dark).
+    private static let updateIcon = NSImage(size: menuBarIcon.size, flipped: false) { r in
+        menuBarIcon.draw(in: r)
+        NSColor.systemBlue.set()
+        r.fill(using: .sourceAtop)
+        return true
+    }
 
     private func buildMenu() {
-        status.button?.image = Self.menuBarIcon
-        status.button?.setAccessibilityLabel("InvertedCursor")   // VoiceOver: the icon alone has no name
-        status.button?.toolTip = "InvertedCursor"
+        let name = newVersion.map { "InvertedCursor: update \($0) available" } ?? "InvertedCursor"
+        status.button?.image = newVersion == nil ? Self.menuBarIcon : Self.updateIcon
+        status.button?.setAccessibilityLabel(name)   // VoiceOver: the icon alone has no name, and no color
+        status.button?.toolTip = name
         let menu = NSMenu()
         func item(_ title: String, _ sel: Selector, on: Bool, tag: Int = 0) {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
@@ -645,6 +654,7 @@ final class App: NSObject, NSApplicationDelegate {
             menu.addItem(NSMenuItem(title: "InvertedCursor \(v)", action: nil, keyEquivalent: ""))  // no action: greyed out
         }
         item("Quit", #selector(quit), on: false)
+        menu.items.last?.keyEquivalent = "q"
         status.menu = menu
     }
 
@@ -663,7 +673,7 @@ final class App: NSObject, NSApplicationDelegate {
         buildMenu()
     }
     @objc private func openReleases() { NSWorkspace.shared.open(URL(string: Self.releases)!) }
-    @objc private func openSupport() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/wiciow")!) }  // also README, .github/FUNDING.yml
+    @objc fileprivate func openSupport() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/wiciow")!) }  // also README, .github/FUNDING.yml
     @objc func quit() { NSApp.terminate(nil) }
 }
 
@@ -686,6 +696,8 @@ final class Guide: NSObject {
          "Opens again from here. Check for Updates… below it looks for a new version now.", #selector(App.showGuide)),
         ("Quit",
          "Brings the normal pointer back at once.", #selector(App.quit)),
+        ("Support",
+         "InvertedCursor is free and stays free. If it helps you, you can buy me a coffee here.", #selector(App.openSupport)),
     ]
     private unowned let app: App
     private let popover = NSPopover()
