@@ -614,38 +614,42 @@ final class App: NSObject, NSApplicationDelegate {
         status.button?.setAccessibilityLabel(name)   // VoiceOver: the icon alone has no name, and no color
         status.button?.toolTip = name
         let menu = NSMenu()
-        func item(_ title: String, _ sel: Selector, on: Bool, tag: Int = 0) {
+        /// `symbol`: an SF Symbol before the title; `image`: a picture with its own color.
+        func item(_ title: String, _ sel: Selector?, on: Bool = false, tag: Int = 0, symbol: String? = nil, image: NSImage? = nil) {
             let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
             i.target = self; i.state = on ? .on : .off; i.tag = tag
+            i.image = image ?? symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+            // macOS 27 hides menu item images unless the item asks for them.
+            if i.image != nil, #available(macOS 27.0, *) { i.preferredImageVisibility = .visible }
             menu.addItem(i)
         }
+        // Updates first: nobody looks for them at the bottom of the list.
         if let newVersion {
-            if updating { menu.addItem(NSMenuItem(title: "Updating…", action: nil, keyEquivalent: "")) }
+            if updating { item("Updating…", nil) }
             else {
-                item("Install Update \(newVersion)", #selector(installUpdate), on: false)
                 // A green dot before it: the same news as the blue menu bar icon.
-                menu.items.last?.image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
+                item("Install Update \(newVersion)", #selector(installUpdate), image: NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
                     NSColor.systemGreen.set(); NSBezierPath(ovalIn: r.insetBy(dx: 3, dy: 3)).fill(); return true
-                }
-                if #available(macOS 27.0, *) { menu.items.last?.preferredImageVisibility = .visible }
+                })
             }
             menu.addItem(.separator())
+        } else if Self.version != nil {
+            item("Check for Updates…", #selector(checkNow), symbol: "arrow.triangle.2.circlepath")
+            menu.addItem(.separator())
         }
-        item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false)
+        item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false, symbol: "cursorarrow.slash")
         menu.addItem(.separator())
-        for (n, mode) in FilterMode.allCases.enumerated() {
+        for (n, mode) in FilterMode.allCases.enumerated() {   // one choice of four: the checkmark is enough
             item(mode.rawValue, #selector(pickFilter), on: filterMode == mode, tag: n)
         }
         menu.addItem(.separator())
         if Bundle.main.bundleIdentifier != nil {   // a login item needs the .app bundle
-            item("Start at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+            item("Start at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled, symbol: "arrow.right.circle")
             menu.addItem(.separator())
         }
-        item("How to Use InvertedCursor…", #selector(showGuide), on: false)
-        if Self.version != nil, !updating { item("Check for Updates…", #selector(checkNow), on: false) }
-        menu.addItem(.separator())
-        item("Support on Ko-fi…", #selector(openSupport), on: false)
+        item("How to Use InvertedCursor…", #selector(showGuide), symbol: "questionmark.circle")
         // A menu draws a symbol in the text color whatever its configuration: paint a copy instead.
+        var coral: NSImage?
         if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil) {
             let painted = NSImage(size: cup.size), r = NSRect(origin: .zero, size: cup.size)
             painted.lockFocus()
@@ -653,14 +657,12 @@ final class App: NSObject, NSApplicationDelegate {
             NSColor(red: 1, green: 0.37, blue: 0.36, alpha: 1).set()  // Ko-fi's coral
             r.fill(using: .sourceAtop)
             painted.unlockFocus()
-            menu.items.last?.image = painted
-            // macOS 27 hides menu item images unless the item asks for them.
-            if #available(macOS 27.0, *) { menu.items.last?.preferredImageVisibility = .visible }
+            coral = painted
         }
-        if let v = Self.version {
-            menu.addItem(NSMenuItem(title: "InvertedCursor \(v)", action: nil, keyEquivalent: ""))  // no action: greyed out
-        }
-        item("Quit", #selector(quit), on: false)
+        item("Support on Ko-fi…", #selector(openSupport), image: coral)
+        menu.addItem(.separator())
+        if let v = Self.version { item("InvertedCursor \(v)", nil) }   // no action: greyed out
+        item("Quit", #selector(quit), symbol: "power")
         menu.items.last?.keyEquivalent = "q"
         status.menu = menu
     }
@@ -700,7 +702,7 @@ final class Guide: NSObject {
         ("Start at Login",
          "Turn this on and the inverted pointer is there after every restart.", #selector(App.toggleLogin)),
         ("This guide",
-         "Opens again from here. Check for Updates… below it looks for a new version now.", #selector(App.showGuide)),
+         "Opens again from here. Check for Updates… at the top of the menu looks for a new version now.", #selector(App.showGuide)),
         ("Quit",
          "Brings the normal pointer back at once.", #selector(App.quit)),
         ("Support",
