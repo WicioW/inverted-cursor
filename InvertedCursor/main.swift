@@ -621,7 +621,14 @@ final class App: NSObject, NSApplicationDelegate {
         }
         if let newVersion {
             if updating { menu.addItem(NSMenuItem(title: "Updating…", action: nil, keyEquivalent: "")) }
-            else { item("Install Update \(newVersion)", #selector(installUpdate), on: false) }
+            else {
+                item("Install Update \(newVersion)", #selector(installUpdate), on: false)
+                // A green dot before it: the same news as the blue menu bar icon.
+                menu.items.last?.image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
+                    NSColor.systemGreen.set(); NSBezierPath(ovalIn: r.insetBy(dx: 3, dy: 3)).fill(); return true
+                }
+                if #available(macOS 27.0, *) { menu.items.last?.preferredImageVisibility = .visible }
+            }
             menu.addItem(.separator())
         }
         item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false)
