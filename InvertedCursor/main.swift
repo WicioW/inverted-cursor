@@ -12,59 +12,43 @@ import ServiceManagement
 // MARK: - Cursor silhouette
 
 struct Shape {
-    let mask: CGImage      // white where the cursor is solid, clear elsewhere
-    let ring: CGImage      // white in a thin band just outside the silhouette
-    let size: CGSize       // points, including `pad` on every side
-    let hotSpot: CGPoint   // points, from top-left of the padded image
-
-    static let pad = 2          // points of room around the cursor for the outline
-    static let outline = 1.5    // outline thickness in points
+    let mask: CGImage      // white on the cursor's ink: its dark pixels
+    let ring: CGImage      // white on the rest of the cursor: the white edge and the white insides
+    let size: CGSize       // points
+    let hotSpot: CGPoint   // points, from top-left
 
     /// nil when the cursor has no solid pixels (i.e. it is our own blank cursor).
     static func of(_ c: NSCursor) -> Shape? {
-        let scale = 2, p = pad * scale
-        let iw = Int(c.image.size.width) * scale, ih = Int(c.image.size.height) * scale
-        let w = iw + 2 * p, h = ih + 2 * p
+        let scale = 2
+        let w = Int(c.image.size.width) * scale, h = Int(c.image.size.height) * scale
         func context() -> CGContext? {
             CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                       space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         }
-        guard iw > 0, ih > 0, let ctx = context(), let ringCtx = context(),
+        guard w > 0, h > 0, let ctx = context(), let ringCtx = context(),
               let data = ctx.data, let ringData = ringCtx.data else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-        c.image.draw(in: NSRect(x: p, y: p, width: iw, height: ih))
+        c.image.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
         NSGraphicsContext.restoreGraphicsState()
-        // Threshold alpha so the cursor's soft drop shadow doesn't become a ghost.
         let px = data.bindMemory(to: UInt32.self, capacity: w * h)
-        var solid = [Bool](repeating: false, count: w * h), count = 0
-        for i in 0..<(w * h) {
-            solid[i] = (px[i] >> 24) > 127
-            px[i] = solid[i] ? 0xFFFF_FFFF : 0
-            if solid[i] { count += 1 }
-        }
-        guard count > 0 else { return nil }
-        // Ring = pixels outside the silhouette within `outline` of it (brute-force dilation;
-        // cursors are tiny, so this is a few hundred thousand checks at most).
-        let r = Int((outline * Double(scale)).rounded(.up)), r2 = outline * Double(scale) * outline * Double(scale)
         let ringPx = ringData.bindMemory(to: UInt32.self, capacity: w * h)
-        for y in 0..<h {
-            for x in 0..<w where !solid[y * w + x] {
-                var near = false
-                search: for dy in -r...r {
-                    for dx in -r...r where Double(dx * dx + dy * dy) <= r2 {
-                        let nx = x + dx, ny = y + dy
-                        if nx >= 0, ny >= 0, nx < w, ny < h, solid[ny * w + nx] { near = true; break search }
-                    }
-                }
-                ringPx[y * w + x] = near ? 0xFFFF_FFFF : 0
-            }
+        var count = 0
+        for i in 0..<(w * h) {
+            let v = px[i], a = Double(v >> 24)
+            // Threshold alpha so the cursor's soft drop shadow doesn't become a ghost.
+            let solid = a > 127
+            // Ink = dark (brightness without the premultiply). The alpha limit keeps the white
+            // edge's soft rim out: over the shadow it is grey, and would leave ink specks.
+            let luma = 0.2126 * Double(v & 0xFF) + 0.7152 * Double((v >> 8) & 0xFF) + 0.0722 * Double((v >> 16) & 0xFF)
+            let ink = a > 215 && luma < 0.85 * a
+            px[i] = ink ? 0xFFFF_FFFF : 0
+            ringPx[i] = solid && !ink ? 0xFFFF_FFFF : 0
+            if solid { count += 1 }
         }
-        guard let mask = ctx.makeImage(), let ring = ringCtx.makeImage() else { return nil }
-        return Shape(mask: mask, ring: ring,
-                     size: CGSize(width: w / scale, height: h / scale),
-                     hotSpot: CGPoint(x: c.hotSpot.x + CGFloat(pad), y: c.hotSpot.y + CGFloat(pad)))
+        guard count > 0, let mask = ctx.makeImage(), let ring = ringCtx.makeImage() else { return nil }
+        return Shape(mask: mask, ring: ring, size: CGSize(width: w / scale, height: h / scale), hotSpot: c.hotSpot)
     }
 }
 
@@ -73,7 +57,7 @@ struct Shape {
 enum FilterMode: String, CaseIterable {
     case step = "Threshold Invert (visible on grey)"
     case blackWhite = "Black & White (highest contrast)"
-    case invert = "Pure Invert (like Windows)"
+    case invert = "Pure Invert (like Windows)"   // ink only, no edge: it vanishes on mid-grey
     case outlined = "Pure Invert + Outline"
 }
 
@@ -83,7 +67,9 @@ enum FilterMode: String, CaseIterable {
 private let threshold: Float = 0.46
 private let gain: Float = 20  // steepness of the snap; lower = softer transition
 
-func makeFilter(_ mode: FilterMode) -> NSObject? {
+/// `edge`: the tone for the cursor's white parts, black or white, whichever is nearer to the
+/// background: the opposite of what the ink becomes, as in the system cursor.
+func makeFilter(_ mode: FilterMode, edge: Bool = false) -> NSObject? {
     guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return nil }
     let make = NSSelectorFromString("filterWithType:")
     switch mode {
@@ -93,7 +79,7 @@ func makeFilter(_ mode: FilterMode) -> NSObject? {
         // out = clamp(0.5 + gain * (threshold - x)); x is the channel itself (.step, keeps
         // the complementary hue) or the luma (.blackWhite). The constant sits in the alpha
         // column so transparent pixels stay transparent.
-        let k = gain, bias = gain * threshold + 0.5
+        let k = edge ? -gain : gain, bias = k * threshold + 0.5
         let w: [Float] = [0.2126, 0.7152, 0.0722]
         var m = [Float](repeating: 0, count: 20)
         for row in 0..<3 {
@@ -113,7 +99,7 @@ func makeFilter(_ mode: FilterMode) -> NSObject? {
 final class OverlayWindow: NSWindow {
     let holder = CALayer()           // moved to the pointer each frame
     private let fill: CALayer        // inverts what is under the silhouette
-    private let ring: CALayer        // black/white outline; never overlaps `fill`
+    private let ring: CALayer        // the cursor's white parts, black or white; never overlaps `fill`
     private let fillMask = CALayer(), ringMask = CALayer()
 
     init?(screen: NSScreen) {
@@ -132,7 +118,7 @@ final class OverlayWindow: NSWindow {
             layer.mask = mask
             holder.addSublayer(layer)
         }
-        ring.filters = makeFilter(.blackWhite).map { [$0] }
+        ring.filters = makeFilter(.blackWhite, edge: true).map { [$0] }
         let view = NSView()
         view.wantsLayer = true
         view.layer?.addSublayer(holder)
@@ -146,7 +132,7 @@ final class OverlayWindow: NSWindow {
         fillMask.contents = shape.mask
         ringMask.contents = shape.ring
         fill.filters = makeFilter(filter).map { [$0] }
-        ring.isHidden = filter != .outlined
+        ring.isHidden = filter == .invert
     }
 }
 
