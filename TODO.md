@@ -7,5 +7,6 @@
 - [x] Kursory za grube i bez detali: strzałka bez obwódki, dłonie bez linii, lupa bez plusa i
       minusa. Teraz tusz odwraca tło, a białe części kursora dostają przeciwny ton.
 - [x] Obrazki w README i demo na stronie rysują strzałkę w dwóch tonach, jak apka.
-- [ ] Dodać sekcję „What's New” oraz przewodnik zrobiony według instrukcji i zasad z notatki
-      Obsidian (`IT,programming,etc/Jak tworzyć aplikację na Maca.md`).
+- [x] „What's New” po aktualizacji (dymek pod ikoną raz, pozycja w menu) i przewodnik według notatki
+      Obsidian: pierwszy krok ma „Not Now” i „Show Me Around”. Przed wydaniem z nowościami dopisz
+      wpis w `WhatsNew.all` (`main.swift`); `tools/release.sh` przypomina, gdy go brak.

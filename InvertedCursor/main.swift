@@ -415,10 +415,16 @@ final class App: NSObject, NSApplicationDelegate {
         let d = UserDefaults.standard, env = ProcessInfo.processInfo.environment
         let first = !d.bool(forKey: Guide.shownKey) && d.object(forKey: "filter") == nil && env["IC_SECONDS"] == nil
         d.set(true, forKey: Guide.shownKey)
+        // What's New: once, on the first launch of a version that has news. Not after a new
+        // install: that one gets the guide. IC_WHATSNEW=1 shows it anyway (self-checks).
+        let last = d.string(forKey: WhatsNew.lastKey)
+        if let v = Self.version, env["IC_SECONDS"] == nil { d.set(v, forKey: WhatsNew.lastKey) }
         if first || env["IC_GUIDE"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.guide.start(at: max(1, env["IC_GUIDE"].flatMap(Int.init) ?? 1) - 1)
             }
+        } else if env["IC_SECONDS"] == nil, last != Self.version || env["IC_WHATSNEW"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showWhatsNew(from: last) }
         }
     }
 
@@ -634,6 +640,7 @@ final class App: NSObject, NSApplicationDelegate {
             menu.addItem(.separator())
         }
         item("How to Use InvertedCursor…", #selector(showGuide), symbol: "questionmark.circle")
+        if let v = Self.version, WhatsNew.all[v] != nil { item("What's New in \(v)…", #selector(showWhatsNewAgain), symbol: "sparkles") }
         // A menu draws a symbol in the text color whatever its configuration: paint a copy instead.
         var coral: NSImage?
         if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil) {
@@ -659,6 +666,12 @@ final class App: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set("\(filterMode)", forKey: "filter")
     }
     @objc fileprivate func showGuide() { guide.start() }
+    @objc private func showWhatsNewAgain() { showWhatsNew(from: nil) }
+    /// `last`: the version that ran before this one, when known.
+    private func showWhatsNew(from last: String?) {
+        guard let v = Self.version, let news = WhatsNew.all[v], let anchor = status.button else { return }
+        WhatsNew.show(news, version: v, from: last == v ? nil : last, at: anchor)
+    }
     @objc private func checkNow() { checkForUpdate(manual: true) }
     @objc fileprivate func toggleLogin() {
         do {
@@ -774,11 +787,11 @@ final class Guide: NSObject {
         closeMenu()
         later(wait) { [self] in
             guard token == run, let anchor = app.statusButton else { return }
-            let skip = NSButton(title: "Skip", target: self, action: #selector(finish))
+            let skip = NSButton(title: index == 0 ? "Not Now" : "Skip", target: self, action: #selector(finish))
             skip.keyEquivalent = "\u{1b}"; skip.isHidden = last
             let back = NSButton(title: "Back", target: self, action: #selector(goBack))
             back.isHidden = index == 0
-            let next = NSButton(title: last ? "Done" : "Next", target: self, action: #selector(goNext))
+            let next = NSButton(title: last ? "Done" : index == 0 ? "Show Me Around" : "Next", target: self, action: #selector(goNext))
             next.keyEquivalent = "\r"
             let stack = card(NSStackView(views: [skip, NSView(), back, next]))   // the empty view pushes the pair right
             let controller = NSViewController()
@@ -883,6 +896,68 @@ final class Bubble: NSPanel {
             NSColor.windowBackgroundColor.setFill()
             path.fill()
         }
+    }
+}
+
+// MARK: - What's New
+
+/// What an update brought: a bubble under the menu bar icon, shown once on the first launch of a
+/// version with an entry here, and again from the menu. The text lives in the code, not in the
+/// release notes on GitHub: it works offline and always matches the installed version.
+/// Before a release with news, add an entry with the new version number.
+enum WhatsNew {
+    static let lastKey = "lastVersion"
+    static let all: [String: [(symbol: String, title: String, text: String)]] = [
+        "0.1.14": [
+            ("cursorarrow", "A thinner pointer with an edge",
+             "Every pointer has the width of the macOS one again. Its white edge is now black or white, whichever stands out."),
+            ("hand.point.up.left", "Hands and magnifiers show their details",
+             "The lines of the hand and the plus and minus in the magnifier are back."),
+            ("circle.lefthalf.filled", "Pure Invert is the dark part only",
+             "It has no edge, as on Windows. Pure Invert + Outline keeps the edge."),
+        ],
+    ]
+    private static let popover = NSPopover()
+
+    static func show(_ news: [(symbol: String, title: String, text: String)], version: String, from last: String?, at anchor: NSView) {
+        let width: CGFloat = 270, icon: CGFloat = 24
+        func label(_ text: String, _ font: NSFont, _ color: NSColor = .labelColor, wraps: CGFloat? = nil) -> NSTextField {
+            let l = wraps == nil ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
+            l.font = font; l.textColor = color
+            if let wraps { l.preferredMaxLayoutWidth = wraps }
+            return l
+        }
+        let small = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        var views: [NSView] = [label("New in InvertedCursor \(version)", .boldSystemFont(ofSize: 15))]
+        if let last { views.append(label("Updated from \(last)", small, .secondaryLabelColor)) }
+        for n in news {
+            let image = NSImageView(image: NSImage(systemSymbolName: n.symbol, accessibilityDescription: nil) ?? NSImage())
+            image.contentTintColor = .controlAccentColor
+            image.widthAnchor.constraint(equalToConstant: icon).isActive = true
+            let words = NSStackView(views: [label(n.title, .boldSystemFont(ofSize: NSFont.systemFontSize)),
+                                            label(n.text, small, .secondaryLabelColor, wraps: width - icon - 8)])
+            words.orientation = .vertical; words.alignment = .leading; words.spacing = 2
+            let row = NSStackView(views: [image, words])
+            row.alignment = .top; row.spacing = 8
+            views.append(row)
+        }
+        let done = NSButton(title: "Got It", target: popover, action: #selector(NSPopover.performClose(_:)))
+        done.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [NSView(), done])   // the empty view pushes the button right
+        buttons.widthAnchor.constraint(equalToConstant: width).isActive = true
+        views.append(buttons)
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        stack.setCustomSpacing(last == nil ? 12 : 2, after: views[0])
+        stack.widthAnchor.constraint(equalToConstant: width + 32).isActive = true
+        let controller = NSViewController()
+        controller.view = stack
+        popover.behavior = .applicationDefined   // a click elsewhere must not lose it: it shows once
+        popover.contentViewController = controller
+        popover.contentSize = stack.fittingSize
+        NSApp.activate(ignoringOtherApps: true)   // no Dock icon: without this Return does not reach Got It
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 }
 

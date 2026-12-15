@@ -15,6 +15,7 @@ VERSION="$1"
 SIGN="${IC_SIGN:-Developer ID Application}"
 PROFILE="${IC_NOTARY:-notary}"
 [ "$SIGN" != "-" ] || { echo "A release is not signed ad hoc: Apple does not notarize it"; exit 1; }
+grep -q "\"$VERSION\": \[" InvertedCursor/main.swift || echo "Note: no What's New entry for $VERSION (main.swift, WhatsNew.all): the app shows none"
 
 # Sends a zip or DMG to Apple and waits. Prints Apple's log when the answer is not "Accepted".
 notarize() {

@@ -59,7 +59,8 @@ the menu. One click downloads the release, checks its SHA-256, replaces the app 
 nothing installs without that click.
 **Check for Updates…** asks at once. On the first launch a short guide opens under the icon; you can
 skip it, and open it again with **How to Use InvertedCursor…**. While an update waits, the menu bar
-icon is blue.
+icon is blue. After an update that changes something you can see, a short **What's New** list
+opens under the icon once; the menu has it too.
 
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 
