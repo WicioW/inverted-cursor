@@ -10,10 +10,15 @@ let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "docs/
 
 func clamp(_ v: Double) -> Double { min(1, max(0, v)) }
 func snap(_ v: Double) -> Double { clamp(0.5 + 20 * (0.46 - v)) }
-let modes: [(String, (RGB) -> RGB)] = [
-    ("Pure invert (Windows): 255 − c. Mid-grey maps to itself", { (1 - $0.0, 1 - $0.1, 1 - $0.2) }),
-    ("Threshold invert (default): every channel snaps to the far end", { (snap($0.0), snap($0.1), snap($0.2)) }),
-    ("Black & white: snaps on brightness", { let l = snap(0.2126 * $0.0 + 0.7152 * $0.1 + 0.0722 * $0.2); return (l, l, l) }),
+func luma(_ c: RGB) -> Double { 0.2126 * c.0 + 0.7152 * c.1 + 0.0722 * c.2 }
+/// The white parts of the cursor: black or white, whichever is nearer to the background.
+func edge(_ c: RGB) -> RGB { let l = 1 - snap(luma(c)); return (l, l, l) }
+/// A mode gives the color of one cursor pixel: `ink` is the arrow's dark body, the rest its white edge.
+typealias Mode = (RGB, _ ink: Bool) -> RGB
+let modes: [(String, Mode)] = [
+    ("Pure invert (Windows): 255 − c. Mid-grey maps to itself", { c, ink in ink ? (1 - c.0, 1 - c.1, 1 - c.2) : c }),
+    ("Threshold invert (default): every channel snaps to the far end", { c, ink in ink ? (snap(c.0), snap(c.1), snap(c.2)) : edge(c) }),
+    ("Black & white: snaps on brightness", { c, ink in let l = snap(luma(c)); return ink ? (l, l, l) : edge(c) }),
 ]
 
 func hsl(_ h: Double, _ s: Double, _ l: Double) -> RGB {
@@ -22,8 +27,9 @@ func hsl(_ h: Double, _ s: Double, _ l: Double) -> RGB {
     return (r + m, g + m, b + m)
 }
 
-/// Solid pixels of the system arrow, `scale` pixels per point.
-func arrow(scale: Int) -> (w: Int, h: Int, solid: [Bool]) {
+/// The system arrow, `scale` pixels per point, split as in the app (main.swift, Shape.of):
+/// solid pixels, and of those the ink (dark ones).
+func arrow(scale: Int) -> (w: Int, h: Int, solid: [Bool], ink: [Bool]) {
     let img = NSCursor.arrow.image, w = Int(img.size.width) * scale, h = Int(img.size.height) * scale
     let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -32,12 +38,16 @@ func arrow(scale: Int) -> (w: Int, h: Int, solid: [Bool]) {
     let px = ctx.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
     let solid = (0..<w * h).map { px[$0 * 4 + 3] > 127 }
     guard solid.contains(true) else { print("The system arrow is blank: quit InvertedCursor first"); exit(1) }
-    return (w, h, solid)
+    let ink = (0..<w * h).map { i -> Bool in
+        let a = Double(px[i * 4 + 3])
+        return a > 215 && 0.2126 * Double(px[i * 4]) + 0.7152 * Double(px[i * 4 + 1]) + 0.0722 * Double(px[i * 4 + 2]) < 0.85 * a
+    }
+    return (w, h, solid, ink)
 }
 
 /// One picture: `background` everywhere, `mode` applied inside each arrow; text drawn last.
 func picture(w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
-             background: (Int, Int) -> RGB, mode: (Int) -> ((RGB) -> RGB), labels: [(String, Int)] = []) -> CGImage {
+             background: (Int, Int) -> RGB, mode: (Int) -> Mode, labels: [(String, Int)] = []) -> CGImage {
     let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     let px = ctx.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
@@ -50,7 +60,7 @@ func picture(w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
     for p in arrows {
         for ay in 0..<a.h { for ax in 0..<a.w where a.solid[ay * a.w + ax] {
             let x = p.x + ax, y = p.y + ay
-            if x >= 0, y >= 0, x < w, y < h { put(x, y, mode(y)(background(x, y))) }
+            if x >= 0, y >= 0, x < w, y < h { put(x, y, mode(y)(background(x, y), a.ink[ay * a.w + ax])) }
         } }
     }
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
@@ -61,7 +71,7 @@ func picture(w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
     return ctx.makeImage()!
 }
 func render(_ name: String, w: Int, h: Int, arrows: [(x: Int, y: Int)], scale: Int,
-            background: (Int, Int) -> RGB, mode: (Int) -> ((RGB) -> RGB), labels: [(String, Int)] = []) {
+            background: (Int, Int) -> RGB, mode: (Int) -> Mode, labels: [(String, Int)] = []) {
     let rep = NSBitmapImageRep(cgImage: picture(w: w, h: h, arrows: arrows, scale: scale, background: background, mode: mode, labels: labels))
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(outDir)/\(name).png"))
 }
