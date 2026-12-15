@@ -101,6 +101,17 @@ func makeFilter(_ mode: FilterMode, edge: Bool = false) -> NSObject? {
     }
 }
 
+/// Every pixel becomes `rgb` (0xRRGGBB): the color sits in the alpha column, as the bias above.
+func makeColorFilter(_ rgb: Int) -> NSObject? {
+    guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return nil }
+    var m = [Float](repeating: 0, count: 20)
+    for (row, shift) in [16, 8, 0].enumerated() { m[row * 5 + 3] = Float((rgb >> shift) & 0xFF) / 255 }
+    m[18] = 1  // alpha' = alpha
+    let f = cls.perform(NSSelectorFromString("filterWithType:"), with: "colorMatrix")?.takeUnretainedValue() as? NSObject
+    f?.setValue(NSValue(bytes: &m, objCType: "{CAColorMatrix=ffffffffffffffffffff}"), forKey: "inputColorMatrix")
+    return f
+}
+
 final class OverlayWindow: NSWindow {
     let holder = CALayer()           // moved to the pointer each frame
     private let fill: CALayer        // inverts what is under the silhouette
@@ -123,21 +134,25 @@ final class OverlayWindow: NSWindow {
             layer.mask = mask
             holder.addSublayer(layer)
         }
-        ring.filters = makeFilter(.blackWhite, edge: true).map { [$0] }
         let view = NSView()
         view.wantsLayer = true
         view.layer?.addSublayer(holder)
         contentView = view
     }
 
-    func configure(shape: Shape, filter: FilterMode) {
+    /// `color`: Fixed Color (0xRRGGBB) instead of `filter`.
+    func configure(shape: Shape, filter: FilterMode, color: Int?) {
         let bounds = CGRect(origin: .zero, size: shape.size)
         holder.bounds = bounds
         for l in [fill, ring, fillMask, ringMask] { l.frame = bounds }
         fillMask.contents = shape.mask
         ringMask.contents = shape.ring
-        fill.filters = makeFilter(filter).map { [$0] }
-        ring.isHidden = filter == .invert
+        fill.filters = (color.map(makeColorFilter) ?? makeFilter(filter)).map { [$0] }
+        // The white parts: opposite to the inverted ink, so the tone near the background. A fixed
+        // color does not follow the background, so there they take the far tone: the pointer
+        // shows even on its own color.
+        ring.filters = makeFilter(.blackWhite, edge: color == nil).map { [$0] }
+        ring.isHidden = color == nil && filter == .invert
     }
 }
 
@@ -388,6 +403,13 @@ final class App: NSObject, NSApplicationDelegate {
     /// IC_FILTER=<case name> wins over the mode saved from the menu.
     private var filterMode = (ProcessInfo.processInfo.environment["IC_FILTER"] ?? UserDefaults.standard.string(forKey: "filter"))
         .flatMap { name in FilterMode.allCases.first { "\($0)" == name } } ?? .step
+    /// Fixed Color (0xRRGGBB): set, it replaces the mode above. nil: the mode inverts.
+    private var fixedColor = ProcessInfo.processInfo.environment["IC_FILTER"] != nil ? nil
+        : UserDefaults.standard.string(forKey: "color").flatMap { Int($0, radix: 16) }
+    private static let colors: [(name: String, rgb: Int)] = [
+        ("White", 0xFFFFFF), ("Black", 0x000000), ("Red", 0xFF0000), ("Orange", 0xFF7300),
+        ("Yellow", 0xEEFF00), ("Green", 0x11FF00), ("Magenta", 0xFF00F7),
+    ]
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     private static let releases = "https://github.com/WicioW/inverted-cursor/releases/latest"
     private static let downloads = "https://github.com/WicioW/inverted-cursor/releases/download"
@@ -535,7 +557,7 @@ final class App: NSObject, NSApplicationDelegate {
     private func configureAll() {
         guard let shape else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        windows.forEach { $0.configure(shape: shape, filter: filterMode) }
+        windows.forEach { $0.configure(shape: shape, filter: filterMode, color: fixedColor) }
         CATransaction.commit()
     }
 
@@ -637,7 +659,33 @@ final class App: NSObject, NSApplicationDelegate {
         item("Hide System Cursor", #selector(toggleHide), on: hider?.isHidden ?? false, symbol: "cursorarrow.slash")
         menu.addItem(.separator())
         for (n, mode) in FilterMode.allCases.enumerated() {   // one choice of four: the checkmark is enough
-            item(mode.rawValue, #selector(pickFilter), on: filterMode == mode, tag: n)
+            item(mode.rawValue, #selector(pickFilter), on: fixedColor == nil && filterMode == mode, tag: n)
+        }
+        // Fixed Color: seven ready colors, then the system color panel for any other.
+        func swatch(_ rgb: Int) -> NSImage {
+            NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
+                let dot = NSBezierPath(ovalIn: r.insetBy(dx: 2, dy: 2))
+                NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1).setFill()
+                dot.fill()
+                NSColor.tertiaryLabelColor.setStroke(); dot.stroke()   // white and black show on any menu
+                return true
+            }
+        }
+        item("Fixed Color", nil, on: fixedColor != nil)
+        let fixed = menu.items.last, main = menu
+        do {
+            let menu = NSMenu()   // `item` adds to the nearest `menu`: shadow it for the submenu
+            func row(_ title: String, _ sel: Selector, on: Bool, tag: Int, image: NSImage?) {
+                let i = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+                i.target = self; i.state = on ? .on : .off; i.tag = tag; i.image = image
+                if image != nil, #available(macOS 27.0, *) { i.preferredImageVisibility = .visible }
+                menu.addItem(i)
+            }
+            for c in Self.colors { row(c.name, #selector(pickColor), on: fixedColor == c.rgb, tag: c.rgb, image: swatch(c.rgb)) }
+            menu.addItem(.separator())
+            let own = fixedColor.flatMap { rgb in Self.colors.contains { $0.rgb == rgb } ? nil : rgb }   // a color from the panel
+            row("Choose Color…", #selector(chooseColor), on: own != nil, tag: 0, image: own.map(swatch))
+            main.setSubmenu(menu, for: fixed!)
         }
         menu.addItem(.separator())
         if Bundle.main.bundleIdentifier != nil {   // a login item needs the .app bundle
@@ -667,8 +715,26 @@ final class App: NSObject, NSApplicationDelegate {
 
     @objc private func toggleHide() { setHidden(!(hider?.isHidden ?? false)); buildMenu() }
     @objc fileprivate func pickFilter(_ sender: NSMenuItem) {
-        filterMode = FilterMode.allCases[sender.tag]; configureAll(); buildMenu()
+        filterMode = FilterMode.allCases[sender.tag]; fixedColor = nil; configureAll(); buildMenu()
         UserDefaults.standard.set("\(filterMode)", forKey: "filter")
+        UserDefaults.standard.removeObject(forKey: "color")
+    }
+    private func setColor(_ rgb: Int) {
+        fixedColor = rgb; configureAll(); buildMenu()
+        UserDefaults.standard.set(String(format: "%06X", rgb), forKey: "color")
+    }
+    @objc private func pickColor(_ sender: NSMenuItem) { setColor(sender.tag) }
+    /// The system color panel: the pointer follows it while the user drags.
+    @objc private func chooseColor() {
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false; panel.isContinuous = true
+        panel.setTarget(self); panel.setAction(#selector(colorChanged))
+        NSApp.activate(ignoringOtherApps: true)   // no Dock icon: without this the panel opens behind
+        panel.orderFrontRegardless()
+    }
+    @objc private func colorChanged(_ panel: NSColorPanel) {
+        guard let c = panel.color.usingColorSpace(.sRGB) else { return }
+        setColor(Int((c.redComponent * 255).rounded()) << 16 | Int((c.greenComponent * 255).rounded()) << 8 | Int((c.blueComponent * 255).rounded()))
     }
     @objc fileprivate func showGuide() { guide.start() }
     @objc private func showWhatsNewAgain() { showWhatsNew(from: nil) }
@@ -702,7 +768,7 @@ final class Guide: NSObject {
         ("Your pointer is inverted",
          "Move it around, over this bubble too. Every pixel of the pointer takes the opposite color of what is under it, so you can see it on any background.", nil),
         ("Pick a look",
-         "Four looks for the pointer. Click one now to try it, or change it here at any time.", #selector(App.pickFilter)),
+         "Four looks that invert, and Fixed Color for one color of your own. Click one now to try it, or change it here at any time.", #selector(App.pickFilter)),
         ("Start at Login",
          "Turn this on and the inverted pointer is there after every restart.", #selector(App.toggleLogin)),
         ("This guide",
@@ -920,6 +986,8 @@ enum WhatsNew {
              "The lines of the hand and the plus and minus in the magnifier are back."),
             ("circle.lefthalf.filled", "Pure Invert is the dark part only",
              "It has no edge, as on Windows. Pure Invert + Outline keeps the edge."),
+            ("paintpalette", "Fixed Color",
+             "A pointer in one color: seven in the menu, or any other from Choose Color… Its edge is black or white, whichever the background needs."),
         ],
     ]
     private static let popover = NSPopover()

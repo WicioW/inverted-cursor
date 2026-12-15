@@ -76,6 +76,7 @@ Pick one in the menu bar icon's menu.
 | **Black & White** | White on dark, black on light, decided by brightness | Highest contrast |
 | **Pure Invert** | `255 − c`, exactly what Windows does | The classic look. Mid-grey inverts to mid-grey, so the pointer vanishes there |
 | **Pure Invert + Outline** | Pure invert with a thin black-or-white ring | Exact inversion that survives grey |
+| **Fixed Color** | One color: seven in the menu, or any other from **Choose Color…** The edge stays black or white, whichever the background needs | A pointer in your color that still shows on that color |
 
 46 % is where black and white contrast equally with the background (about 4.6 : 1), so the worst
 case is still easy to see.
