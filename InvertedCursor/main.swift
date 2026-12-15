@@ -34,7 +34,7 @@ struct Shape {
         NSGraphicsContext.restoreGraphicsState()
         let px = data.bindMemory(to: UInt32.self, capacity: w * h)
         let ringPx = ringData.bindMemory(to: UInt32.self, capacity: w * h)
-        var count = 0
+        var count = 0, inked = 0
         for i in 0..<(w * h) {
             let v = px[i], a = Double(v >> 24)
             // Threshold alpha so the cursor's soft drop shadow doesn't become a ghost.
@@ -46,7 +46,12 @@ struct Shape {
             px[i] = ink ? 0xFFFF_FFFF : 0
             ringPx[i] = solid && !ink ? 0xFFFF_FFFF : 0
             if solid { count += 1 }
+            if ink { inked += 1 }
         }
+        // An app's own cursor can be all white (video editors on a dark window). With no ink it
+        // would be only an edge in the background's own tone, or nothing in Pure Invert:
+        // make the whole shape ink then.
+        if inked * 10 < count { for i in 0..<(w * h) { px[i] |= ringPx[i]; ringPx[i] = 0 } }
         guard count > 0, let mask = ctx.makeImage(), let ring = ringCtx.makeImage() else { return nil }
         return Shape(mask: mask, ring: ring, size: CGSize(width: w / scale, height: h / scale), hotSpot: c.hotSpot)
     }
@@ -908,7 +913,7 @@ final class Bubble: NSPanel {
 enum WhatsNew {
     static let lastKey = "lastVersion"
     static let all: [String: [(symbol: String, title: String, text: String)]] = [
-        "0.1.14": [
+        "0.1.15": [   // the news of 0.1.14, which lost all-white cursors and was replaced within hours
             ("cursorarrow", "A thinner pointer with an edge",
              "Every pointer has the width of the macOS one again. Its white edge is now black or white, whichever stands out."),
             ("hand.point.up.left", "Hands and magnifiers show their details",
