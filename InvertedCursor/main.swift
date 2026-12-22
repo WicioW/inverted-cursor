@@ -981,7 +981,7 @@ final class Bubble: NSPanel {
 enum WhatsNew {
     static let lastKey = "lastVersion"
     static let all: [String: [(symbol: String, title: String, text: String)]] = [
-        "0.1.15": [   // the news of 0.1.14, which lost all-white cursors and was replaced within hours
+        "0.1.16": [   // still the news of 0.1.14 and 0.1.15, for those who skipped them
             ("cursorarrow", "A thinner pointer with an edge",
              "Every pointer has the width of the macOS one again. Its white edge is now black or white, whichever stands out."),
             ("hand.point.up.left", "Hands and magnifiers show their details",
