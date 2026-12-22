@@ -54,13 +54,14 @@ Requires macOS 14 or later. Tested on macOS 27, Apple Silicon; the Intel build i
    whether to open an app downloaded from the internet: click **Open**.
 
 The menu bar icon's menu has **Start at Login**, and remembers the mode you pick. Once a day the
-app asks GitHub whether a newer release exists and, if so, shows **Install Update** at the top of
-the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
+app asks GitHub whether a newer release exists and, if so, shows a blue **Update available** row at the
+top of the menu. One click downloads the release, checks its SHA-256, replaces the app and restarts it;
 nothing installs without that click.
 **Check for Updates…** asks at once. On the first launch a short guide opens under the icon; you can
 skip it, and open it again with **How to Use InvertedCursor…**. While an update waits, the menu bar
 icon is blue. After an update that changes something you can see, a short **What's New** list
-opens under the icon once; the menu has it too.
+opens under the icon once; the menu has it too. A small window that asks for support follows each
+update; **Done** closes it.
 
 To stop, choose **Quit** from its menu bar icon: the normal pointer comes back at once.
 

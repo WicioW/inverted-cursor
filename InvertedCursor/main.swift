@@ -450,8 +450,13 @@ final class App: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.guide.start(at: max(1, env["IC_GUIDE"].flatMap(Int.init) ?? 1) - 1)
             }
-        } else if env["IC_SECONDS"] == nil, last != Self.version || env["IC_WHATSNEW"] != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showWhatsNew(from: last) }
+        } else if env["IC_SECONDS"] == nil, let v = Self.version, last != v || env["IC_WHATSNEW"] != nil {
+            // The support window comes with every update, after What's New is closed: one at a time.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self else { return }
+                if WhatsNew.all[v] != nil { self.showWhatsNew(from: last) { SupportWindow.show(app: self) } }
+                else { SupportWindow.show(app: self) }
+            }
         }
     }
 
@@ -644,13 +649,9 @@ final class App: NSObject, NSApplicationDelegate {
         }
         // Updates first: nobody looks for them at the bottom of the list.
         if let newVersion {
-            if updating { item("Updating…", nil) }
-            else {
-                // A green dot before it: the same news as the blue menu bar icon.
-                item("Install Update \(newVersion)", #selector(installUpdate), image: NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
-                    NSColor.systemGreen.set(); NSBezierPath(ovalIn: r.insetBy(dx: 3, dy: 3)).fill(); return true
-                })
-            }
+            // A blue banner: the same news as the blue menu bar icon.
+            item(updating ? "Updating…" : "Install Update \(newVersion)", updating ? nil : #selector(installUpdate))
+            menu.items.last?.view = UpdateBanner(version: newVersion, updating: updating)
             menu.addItem(.separator())
         } else if Self.version != nil {
             item("Check for Updates…", #selector(checkNow), symbol: "arrow.triangle.2.circlepath")
@@ -738,10 +739,10 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc fileprivate func showGuide() { guide.start() }
     @objc private func showWhatsNewAgain() { showWhatsNew(from: nil) }
-    /// `last`: the version that ran before this one, when known.
-    private func showWhatsNew(from last: String?) {
+    /// `last`: the version that ran before this one, when known. `then` runs once it is closed.
+    private func showWhatsNew(from last: String?, then: (() -> Void)? = nil) {
         guard let v = Self.version, let news = WhatsNew.all[v], let anchor = status.button else { return }
-        WhatsNew.show(news, version: v, from: last == v ? nil : last, at: anchor)
+        WhatsNew.show(news, version: v, from: last == v ? nil : last, at: anchor, then: then)
     }
     @objc private func checkNow() { checkForUpdate(manual: true) }
     @objc fileprivate func toggleLogin() {
@@ -753,6 +754,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc private func openReleases() { NSWorkspace.shared.open(URL(string: Self.releases)!) }
     @objc fileprivate func openSupport() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/wiciow")!) }  // also README, .github/FUNDING.yml
+    @objc fileprivate func openRepo() { NSWorkspace.shared.open(URL(string: "https://github.com/WicioW/inverted-cursor")!) }
     @objc func quit() { NSApp.terminate(nil) }
 }
 
@@ -992,7 +994,7 @@ enum WhatsNew {
     ]
     private static let popover = NSPopover()
 
-    static func show(_ news: [(symbol: String, title: String, text: String)], version: String, from last: String?, at anchor: NSView) {
+    static func show(_ news: [(symbol: String, title: String, text: String)], version: String, from last: String?, at anchor: NSView, then: (() -> Void)?) {
         let width: CGFloat = 270, icon: CGFloat = 24
         func label(_ text: String, _ font: NSFont, _ color: NSColor = .labelColor, wraps: CGFloat? = nil) -> NSTextField {
             let l = wraps == nil ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
@@ -1031,6 +1033,139 @@ enum WhatsNew {
         popover.contentSize = stack.fittingSize
         NSApp.activate(ignoringOtherApps: true)   // no Dock icon: without this Return does not reach Got It
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        guard let then else { return }
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification, object: popover, queue: .main) { _ in
+            token.map(NotificationCenter.default.removeObserver)
+            then()
+        }
+    }
+}
+
+// MARK: - Update banner
+
+/// The first row of the menu while an update waits. The whole row installs, not only its button.
+/// systemBlue, not the user's accent color: it must match the blue menu bar icon.
+final class UpdateBanner: NSView {
+    private let version: String, updating: Bool
+
+    init(version: String, updating: Bool) {
+        self.version = version; self.updating = updating
+        super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 52))
+        autoresizingMask = .width   // the menu's width
+        setAccessibilityElement(true)
+        setAccessibilityRole(updating ? .staticText : .button)
+        setAccessibilityLabel(updating ? "Updating to \(version)" : "Update \(version) available, install")
+    }
+    required init?(coder: NSCoder) { nil }
+    override var allowsVibrancy: Bool { false }   // the menu would wash the blue out
+
+    override func draw(_ dirty: NSRect) {
+        let box = bounds.insetBy(dx: 5, dy: 3), lit = !updating && enclosingMenuItem?.isHighlighted == true
+        let blue = NSColor.systemBlue
+        (lit ? blue.blended(withFraction: 0.15, of: .black) ?? blue : blue).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
+
+        func text(_ t: String, _ font: NSFont, _ color: NSColor = .white) -> NSAttributedString {
+            NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: color])
+        }
+        let small = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let look = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold).applying(.init(paletteColors: [.white]))
+        if let arrow = NSImage(systemSymbolName: "arrow.down", accessibilityDescription: nil)?.withSymbolConfiguration(look) {
+            arrow.draw(in: NSRect(x: box.minX + 20 - arrow.size.width / 2, y: box.midY - arrow.size.height / 2,
+                                  width: arrow.size.width, height: arrow.size.height))
+        }
+        text(updating ? "Updating…" : "Update available", .systemFont(ofSize: 13, weight: .semibold)).draw(at: NSPoint(x: box.minX + 38, y: box.midY))
+        text("Version \(version)", small).draw(at: NSPoint(x: box.minX + 38, y: box.midY - 16))
+        guard !updating else { return }
+        let label = text("Install", .systemFont(ofSize: 12, weight: .semibold), .systemBlue), size = label.size()
+        let button = NSRect(x: box.maxX - 10 - size.width - 20, y: box.midY - 11, width: size.width + 20, height: 22)
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: button, xRadius: 5, yRadius: 5).fill()
+        label.draw(at: NSPoint(x: button.minX + 10, y: button.midY - size.height / 2))
+    }
+
+    override func mouseUp(with event: NSEvent) { _ = accessibilityPerformPress() }
+    /// A row with its own view neither closes the menu nor sends its action: do both here.
+    override func accessibilityPerformPress() -> Bool {
+        guard let item = enclosingMenuItem, let action = item.action else { return false }
+        item.menu?.cancelTracking()
+        DispatchQueue.main.async { NSApp.sendAction(action, to: item.target, from: item) }
+        return true
+    }
+}
+
+// MARK: - Support window
+
+/// Asks for support once after every update, never after a new install. Done, Return, Esc and the
+/// close button all just close it. IC_WHATSNEW=1 brings it up as well (self-checks).
+final class SupportWindow: NSWindow {
+    private static var shown: SupportWindow?
+
+    static func show(app: App) {
+        let w = SupportWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+        w.title = "Support InvertedCursor"   // for VoiceOver: the content has its own heading
+        w.titleVisibility = .hidden; w.titlebarAppearsTransparent = true
+        w.isReleasedWhenClosed = false
+        w.contentView = content(app: app, window: w)
+        w.setContentSize(w.contentView!.fittingSize)
+        w.center()
+        shown = w
+        NSApp.activate(ignoringOtherApps: true)   // no Dock icon: it would open behind
+        w.makeKeyAndOrderFront(nil)
+    }
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    static func content(app: App, window: NSWindow) -> NSView {
+        let width: CGFloat = 380
+        // The heart in the window's colors swapped: the app's own theme.
+        let heart = NSImageView(image: NSImage(size: NSSize(width: 40, height: 40), flipped: false) { r in
+            NSColor.labelColor.setFill()
+            NSBezierPath(roundedRect: r, xRadius: 9, yRadius: 9).fill()
+            let look = NSImage.SymbolConfiguration(pointSize: 19, weight: .regular).applying(.init(paletteColors: [.windowBackgroundColor]))
+            if let h = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: nil)?.withSymbolConfiguration(look) {
+                h.draw(in: NSRect(x: r.midX - h.size.width / 2, y: r.midY - h.size.height / 2, width: h.size.width, height: h.size.height))
+            }
+            return true
+        })
+        let title = NSTextField(labelWithString: "Help InvertedCursor keep growing")
+        title.font = .boldSystemFont(ofSize: 17)
+        let head = NSStackView(views: [heart, title])
+        head.spacing = 12
+
+        let text = NSTextField(wrappingLabelWithString: "InvertedCursor is free, with no ads and no tracking. If it helps you, Ko-fi is the only way to fund its development.")
+        text.textColor = .secondaryLabelColor
+        text.preferredMaxLayoutWidth = width
+
+        let kofi = NSButton(title: "", target: app, action: #selector(App.openSupport))
+        kofi.isBordered = false; kofi.wantsLayer = true
+        kofi.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0.37, blue: 0.36, alpha: 1).cgColor   // Ko-fi's coral
+        kofi.layer?.cornerRadius = 7
+        kofi.attributedTitle = NSAttributedString(string: " Support on Ko-fi", attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white])
+        kofi.image = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [.white])))
+        kofi.imagePosition = .imageLeading; kofi.imageHugsTitle = true   // else the cup sticks to the edge
+        kofi.widthAnchor.constraint(equalToConstant: kofi.intrinsicContentSize.width + 28).isActive = true
+        kofi.heightAnchor.constraint(equalToConstant: 34).isActive = true
+
+        let star = NSButton(title: " A star on GitHub helps more people find it.", target: app, action: #selector(App.openRepo))
+        star.isBordered = false; star.font = .systemFont(ofSize: 12); star.contentTintColor = .secondaryLabelColor
+        star.image = NSImage(systemSymbolName: "star", accessibilityDescription: nil)
+        star.imagePosition = .imageLeading
+
+        let thanks = NSTextField(labelWithString: "Thank you for using it.")
+        thanks.font = .systemFont(ofSize: 12); thanks.textColor = .secondaryLabelColor
+        let done = NSButton(title: "Done", target: window, action: #selector(NSWindow.close))
+        done.keyEquivalent = "\r"
+        let foot = NSStackView(views: [thanks, NSView(), done])   // the empty view pushes the button right
+        foot.widthAnchor.constraint(equalToConstant: width).isActive = true
+
+        let stack = NSStackView(views: [head, text, kofi, star, foot])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 14
+        stack.edgeInsets = NSEdgeInsets(top: 36, left: 24, bottom: 20, right: 24)
+        stack.widthAnchor.constraint(equalToConstant: width + 48).isActive = true   // the text + the insets
+        return stack
     }
 }
 

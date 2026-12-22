@@ -10,3 +10,7 @@
 - [x] „What's New” po aktualizacji (dymek pod ikoną raz, pozycja w menu) i przewodnik według notatki
       Obsidian: pierwszy krok ma „Not Now” i „Show Me Around”. Przed wydaniem z nowościami dopisz
       wpis w `WhatsNew.all` (`main.swift`); `tools/release.sh` przypomina, gdy go brak.
+- [x] Baner aktualizacji na górze menu ikony zamiast pozycji „Install Update X”: pasek `systemBlue`
+      (jak ikona w pasku), „Update available”, „Version X”, przycisk „Install”. Klikalny cały.
+- [x] Okno wsparcia po każdej aktualizacji, po zamknięciu „What's New”: serce, przycisk Ko-fi,
+      gwiazdka na GitHubie, „Done”. Nigdy po nowej instalacji.
